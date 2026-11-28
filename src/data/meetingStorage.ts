@@ -7,6 +7,11 @@ export interface MeetingEvent {
   attendees: string[] | null;
   meet_link: string | null;
   creator_name: string | null;
+  // LiveKit room fields (populated once the meeting is saved to the backend)
+  livekit_room_name?: string | null;
+  livekit_room_status?: 'pending' | 'active' | 'closed' | null;
+  created_by?: number | null;
+  google_event_id?: string | null;
 }
 
 const STORAGE_KEY = "calendar_meetings";

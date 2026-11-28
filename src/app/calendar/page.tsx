@@ -16,9 +16,9 @@ import InputField from "@/components/InputField/InputField"
 import { api } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import {
-    meetingStorage,
     MeetingEvent
 } from "@/data/meetingStorage";
+import { MeetingDetailModal } from "./components/MeetingDetailModal";
 import {
     eventStorage,
     CalendarEvent
@@ -53,10 +53,10 @@ function ScheduleModal({
         date: defaultDate,
         startTime: '10:00',
         endTime: '10:30',
-        meetLink: '',
     });
 
     const [error, setError] = useState('');
+    const [submitting, setSubmitting] = useState(false);
 
     const set = (k: keyof typeof form) =>
         (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -172,19 +172,7 @@ function ScheduleModal({
     }, []);
 
 
-    // Generate mock meeting link
-    const generateMeetLink = () => {
-        const code = Math.random().toString(36).substring(2, 5)
-            + '-' + Math.random().toString(36).substring(2, 6)
-            + '-' + Math.random().toString(36).substring(2, 5);
-
-        setForm(f => ({
-            ...f,
-            meetLink: `https://meet.google.com/${code}`
-        }));
-    };
-
-    const submit = (e: React.FormEvent) => {
+    const submit = async (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
 
@@ -192,24 +180,49 @@ function ScheduleModal({
             setError('Title, date, and times are required.');
             return;
         }
-
         if (form.endTime <= form.startTime) {
             setError('End time must be later than start time.');
             return;
         }
 
-        const newMeeting: MeetingEvent = {
-            id: Date.now(),
-            title: form.title.trim(),
-            description: form.description || null,
-            start_datetime: `${form.date}T${form.startTime}:00`,
-            end_datetime: `${form.date}T${form.endTime}:00`,
-            attendees: selectedEmployees.map(employee => employee.email),
-            meet_link: form.meetLink || null,
-            creator_name: 'Current User',
-        };
+        setSubmitting(true);
+        try {
+            const result = await api.post<{
+                id: number;
+                title: string;
+                start_datetime: string;
+                end_datetime: string;
+                livekit_room_name: string;
+                googleEventId: string | null;
+            }>('/google/meetings', {
+                title: form.title.trim(),
+                description: form.description || null,
+                start_datetime: `${form.date} ${form.startTime}:00`,
+                end_datetime: `${form.date} ${form.endTime}:00`,
+                attendees: selectedEmployees.map(e => e.email),
+            });
 
-        onCreated(newMeeting);
+            const newMeeting: MeetingEvent = {
+                id: result.id,
+                title: result.title,
+                description: form.description || null,
+                start_datetime: result.start_datetime,
+                end_datetime: result.end_datetime,
+                attendees: selectedEmployees.map(e => e.email),
+                meet_link: null,
+                creator_name: user?.name ?? null,
+                livekit_room_name: result.livekit_room_name,
+                livekit_room_status: 'pending',
+                created_by: user?.id,
+                google_event_id: result.googleEventId,
+            };
+
+            onCreated(newMeeting);
+        } catch (err: any) {
+            setError(err.message ?? 'Failed to schedule meeting');
+        } finally {
+            setSubmitting(false);
+        }
     };
 
     return (
@@ -220,7 +233,7 @@ function ScheduleModal({
             >
                 <div className="flex justify-between py-2">
                     <h2 className="flex items-center gap-2">
-                        <MaskIcon src="/icons/google-meet.svg" size={24} />
+                        <MaskIcon src="/icons/calendar.svg" size={24} />
                         <span className="text-[20px] font-semibold leading-7 text-[#17212B]">
                             Schedule Meeting
                         </span>
@@ -296,29 +309,11 @@ function ScheduleModal({
                             </div>
                         </div>
 
-                        <div className="space-y-2">
-                            <div className="flex justify-between gap-2 items-end ">
-                                <div className="flex flex-col gap-2 w-[364px]">
-                                    <label className="form-label">
-                                        Video conference URL
-                                    </label>
-                                    <InputField
-                                        value={form.meetLink}
-                                        onChange={set('meetLink')}
-                                        placeholder="Meeting URL"
-                                    />
-
-                                </div>
-
-                                <Button
-                                    type="button"
-                                    className="h-[44px]!"
-                                    onClick={generateMeetLink}
-                                >
-                                    Auto-Generate
-                                </Button>
-                            </div>
-                            <p className="text-[12px] text-(--info-normal)">Add a link, or auto-generate one, to save this interview.</p>
+                        <div className="flex items-start gap-2 rounded-md bg-[#EAF3F9] border border-[#C5E0F3] px-3 py-2">
+                            <span className="mt-0.5 text-[14px]">🎥</span>
+                            <p className="text-[12px] text-[#235E94]">
+                                A private meeting room will be created automatically on the HR platform — no external links needed.
+                            </p>
                         </div>
 
 
@@ -455,8 +450,9 @@ function ScheduleModal({
                             type="submit"
                             variant="primary"
                             size="small"
+                            disabled={submitting}
                         >
-                            Schedule
+                            {submitting ? 'Scheduling…' : 'Schedule'}
                         </Button>
                     </div>
                 </form>
@@ -1081,18 +1077,28 @@ const CalendarPage = () => {
 
     const [successEvent, setSuccessEvent] = useState<CalendarEvent | null>(null);
 
-    // Load saved meetings from localStorage
+    // Meeting detail modal
+    const [selectedMeeting, setSelectedMeeting] = useState<MeetingEvent | null>(null);
+
+    // Load meetings from backend on mount
     useEffect(() => {
-        const savedMeetings = meetingStorage.getAll();
-        setEvents(savedMeetings);
+        api.get<MeetingEvent[]>('/google/meetings')
+            .then(rows => setEvents(Array.isArray(rows) ? rows : []))
+            .catch(() => {}); // non-critical; silently show empty
     }, []);
 
     // delete meeting
     const handleDeleteMeeting = (id: number) => {
-        meetingStorage.delete(id);
+        setEvents(prev => prev.filter(event => event.id !== id));
+    };
 
+    // Update livekit_room_status in-place after polling
+    const handleStatusChange = (id: number, status: MeetingEvent['livekit_room_status']) => {
         setEvents(prev =>
-            prev.filter(event => event.id !== id)
+            prev.map(e => e.id === id ? { ...e, livekit_room_status: status } : e)
+        );
+        setSelectedMeeting(prev =>
+            prev?.id === id ? { ...prev, livekit_room_status: status } : prev
         );
     };
 
@@ -1436,10 +1442,10 @@ const CalendarPage = () => {
                                                                 : "bg-[#DDF0FA] text-[#0F172A]"
                                                             : "bg-[#FFF0D9] text-[#7A4B00]"
                                                             }`}
-                                                        onClick={() => console.log(
-                                                            isMeeting ? "Meeting details:" : "Event details:",
-                                                            item
-                                                        )}
+                                                        onClick={() => isMeeting
+                                                            ? setSelectedMeeting(item as MeetingEvent)
+                                                            : undefined
+                                                        }
                                                     >
                                                         <div className={`flex items-center gap-1 text-[11px] font-medium ${isMeeting ? "text-[#2D343F]" : ""
                                                             }`}>
@@ -1454,7 +1460,13 @@ const CalendarPage = () => {
                                                                 {format(new Date(item.end_datetime), "hh:mm a")}
                                                             </span>
                                                         </div>
-                                                        <div className="truncate text-[12px] font-medium">
+                                                        <div className="truncate text-[12px] font-medium flex items-center gap-1">
+                                                            {isMeeting && (() => {
+                                                                const s = (item as MeetingEvent).livekit_room_status;
+                                                                if (s === 'active') return <span className="inline-block w-1.5 h-1.5 rounded-full bg-green-500 flex-shrink-0" />;
+                                                                if (s === 'closed') return <span className="inline-block w-1.5 h-1.5 rounded-full bg-gray-400 flex-shrink-0" />;
+                                                                return <span className="inline-block w-1.5 h-1.5 rounded-full bg-yellow-400 flex-shrink-0" />;
+                                                            })()}
                                                             {item.title}
                                                         </div>
                                                         <span className={`text-[10px] ${isMeeting ? "text-[#235E94]" : ""
@@ -1506,14 +1518,6 @@ const CalendarPage = () => {
                     defaultDate={modalDate}
                     onClose={() => setShowModal(false)}
                     onCreated={(meeting) => {
-                        console.log("Meeting created:", meeting);
-
-                        try {
-                            meetingStorage.add(meeting);
-                        } catch (error) {
-                            console.error("Failed to save meeting:", error);
-                        }
-
                         setEvents(prev => [...prev, meeting]);
                         setShowModal(false);
                         setSuccessMeeting(meeting);
@@ -1549,6 +1553,18 @@ const CalendarPage = () => {
                 <SuccessEventPopup
                     event={successEvent}
                     onClose={() => setSuccessEvent(null)}
+                />
+            )}
+
+            {selectedMeeting && (
+                <MeetingDetailModal
+                    meeting={selectedMeeting}
+                    onClose={() => setSelectedMeeting(null)}
+                    onDeleted={(id) => {
+                        handleDeleteMeeting(id);
+                        setSelectedMeeting(null);
+                    }}
+                    onStatusChange={handleStatusChange}
                 />
             )}
 
