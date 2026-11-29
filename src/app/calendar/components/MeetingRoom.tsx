@@ -2,9 +2,9 @@
 
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { VoiceRoom } from '@/app/inbox/components/VoiceRoom';
+import { VoiceRoom } from '@/app/(app)/inbox/_components/VoiceRoom';
 import { api } from '@/lib/api';
-import type { MeetingEvent } from '@/data/meetingStorage';
+import type { MeetingEvent } from '@/features/calendar/meetingsApi';
 
 interface MeetingRoomProps {
   meeting: MeetingEvent;
