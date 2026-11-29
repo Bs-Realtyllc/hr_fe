@@ -75,6 +75,11 @@ interface VoiceRoomProps {
   /** Whether this panel is currently visible (not CSS display:none). Used to
    *  resume video playback after being hidden by tab-switching within the app. */
   isVisible?: boolean;
+  /** When true the user is in the lobby (canPublish/canSubscribe are false).
+   *  Skips mic/camera setup on connect. */
+  inLobby?: boolean;
+  /** Called when the organiser admits the lobby user (permissions upgraded). */
+  onAdmitted?: () => void;
 }
 
 /** Set to false if you want people to join with camera off. */
@@ -169,11 +174,15 @@ export function VoiceRoom({
   onHandRaised,
   onHandLoweredByOther,
   isVisible = true,
+  inLobby = false,
+  onAdmitted,
 }: VoiceRoomProps) {
   // Room event handlers are registered once on mount; read callbacks through
   // refs so they always reach the parent's latest closures.
-  const cbRef = useRef({ onParticipantsChange, onHandRaised, onHandLoweredByOther });
-  cbRef.current = { onParticipantsChange, onHandRaised, onHandLoweredByOther };
+  const cbRef = useRef({ onParticipantsChange, onHandRaised, onHandLoweredByOther, onAdmitted });
+  cbRef.current = { onParticipantsChange, onHandRaised, onHandLoweredByOther, onAdmitted };
+  const inLobbyRef = useRef(inLobby);
+  useEffect(() => { inLobbyRef.current = inLobby; }, [inLobby]);
   const roomRef        = useRef<Room | null>(null);
   const audioRefs      = useRef<Map<string, HTMLAudioElement>>(new Map());
   const screenVideoRef = useRef<Map<string, HTMLVideoElement>>(new Map());
@@ -367,6 +376,18 @@ export function VoiceRoom({
         });
         r.on(RoomEvent.TrackMuted,              () => syncRef.current(r));
         r.on(RoomEvent.TrackUnmuted,            () => syncRef.current(r));
+        // Lobby → admitted: permissions are upgraded by the organiser via the server SDK.
+        r.on(RoomEvent.ParticipantPermissionsChanged, (prevPermissions, participant) => {
+          if (participant.identity !== r.localParticipant.identity) return;
+          const wasLobby   = prevPermissions?.canPublish === false;
+          const isAdmitted = participant.permissions?.canPublish === true;
+          if (wasLobby && isAdmitted) {
+            // Enable mic automatically on admission (camera stays off per START_WITH_CAMERA)
+            r.localParticipant.setMicrophoneEnabled(true).catch(() => {});
+            cbRef.current.onAdmitted?.();
+          }
+          syncRef.current(r);
+        });
         r.on(RoomEvent.AudioPlaybackStatusChanged, () => {
           setAudioBlocked(!r.canPlaybackAudio);
         });
@@ -400,8 +421,8 @@ export function VoiceRoom({
         await r.connect(serverUrl, token, { autoSubscribe: true });
         if (cancelled) { r.disconnect(); return; }
 
-        /* Enable mic only if permission not denied */
-        if (!micMuted && permStatusRef.current?.state !== 'denied') {
+        /* Enable mic only if not in lobby and permission not denied */
+        if (!inLobbyRef.current && !micMuted && permStatusRef.current?.state !== 'denied') {
           try {
             await r.localParticipant.setMicrophoneEnabled(true);
           } catch (err: any) {
@@ -416,7 +437,7 @@ export function VoiceRoom({
         }
 
         /* Camera is independent of the mic: a missing/denied camera must not break voice */
-        if (START_WITH_CAMERA) {
+        if (START_WITH_CAMERA && !inLobbyRef.current) {
           try {
             await r.localParticipant.setCameraEnabled(true);
           } catch (err: any) {

@@ -1068,7 +1068,7 @@ const CalendarPage = () => {
     const [itemToDelete, setItemToDelete] = useState<{ kind: "meeting" | "event"; id: number } | null>(null);
 
     // LiveKit meeting room — set when user clicks "Join meeting"
-    const [activeRoom, setActiveRoom] = useState<{ token: string; url: string; meeting: MeetingEvent } | null>(null);
+    const [activeRoom, setActiveRoom] = useState<{ token: string; url: string; meeting: MeetingEvent; inLobby: boolean } | null>(null);
     // LiveKit room for online calendar events — set when user clicks "Join event"
     const [activeEventRoom, setActiveEventRoom] = useState<{ token: string; url: string; title: string } | null>(null);
 
@@ -1638,9 +1638,9 @@ const CalendarPage = () => {
                         setItemToDelete({ kind: dayItem.kind, id: dayItem.item.id });
                         setSelectedItem(null);
                     }}
-                    onJoin={(token, url, meeting) => {
+                    onJoin={(token, url, meeting, inLobby) => {
                         setSelectedItem(null);
-                        setActiveRoom({ token, url, meeting });
+                        setActiveRoom({ token, url, meeting, inLobby });
                     }}
                     onJoinEvent={(token, url) => {
                         if (selectedItem?.dayItem.kind === "event") {
@@ -1657,6 +1657,7 @@ const CalendarPage = () => {
                     token={activeRoom.token}
                     serverUrl={activeRoom.url}
                     isOrganizer={isAdmin(user) || (!!user && activeRoom.meeting.created_by === user.id)}
+                    inLobby={activeRoom.inLobby}
                     onLeave={() => setActiveRoom(null)}
                     onMeetingEnded={() => {
                         setActiveRoom(null);

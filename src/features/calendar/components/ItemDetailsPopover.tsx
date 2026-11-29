@@ -88,7 +88,7 @@ interface ItemDetailsPopoverProps {
     /** Show Edit and Delete. False for users who may not change this item (holidays never show them). */
     canModify?: boolean;
     /** Called with join token + url when user clicks "Join meeting" on an active LiveKit room. */
-    onJoin?: (token: string, url: string, meeting: MeetingEvent) => void;
+    onJoin?: (token: string, url: string, meeting: MeetingEvent, inLobby: boolean) => void;
     /** Called with join token + url when user clicks "Join event" on an online calendar event. */
     onJoinEvent?: (token: string, url: string) => void;
 }
@@ -107,10 +107,10 @@ export default function ItemDetailsPopover({ dayItem, anchor, onClose, onEdit, o
         setJoining(true);
         setJoinError('');
         try {
-            const data = await api.get<{ token: string; url: string; room: string }>(
+            const data = await api.get<{ token: string; url: string; room: string; inLobby: boolean }>(
                 `/google/meetings/${dayItem.item.id}/join`
             );
-            onJoin?.(data.token, data.url, dayItem.item);
+            onJoin?.(data.token, data.url, dayItem.item, data.inLobby ?? false);
         } catch (err: any) {
             setJoinError(err.message ?? 'Failed to join meeting');
         } finally {
@@ -235,6 +235,22 @@ export default function ItemDetailsPopover({ dayItem, anchor, onClose, onEdit, o
                         >
                             {joining ? 'Joining…' : isMeeting ? 'Join meeting' : 'Join event'}
                         </button>
+                        {/* Shareable guest link — anyone with this URL can enter the lobby */}
+                        {isMeeting && (
+                            <div className="flex items-center gap-(--space-8)">
+                                <span className="text-(length:--label-sm-size) leading-(--label-sm-leading) font-medium text-(--gray-dark-hover)">
+                                    Share link
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => copy(typeof window !== 'undefined' ? `${window.location.origin}/join/${dayItem.item.id}` : '')}
+                                    className="flex items-center gap-(--space-4) px-(--space-8) py-(--space-4) text-(length:--label-sm-size) leading-(--label-sm-leading) font-medium text-(--blue-dark-normal) hover:text-(--blue-dark-hover) rounded-(--radius-xs) hover:bg-(--blue-dark-light) transition-colors"
+                                >
+                                    <MaskIcon src="/icons/copy.svg" size={13} color="currentColor" />
+                                    {copied ? 'Copied!' : 'Copy meeting link'}
+                                </button>
+                            </div>
+                        )}
                         {code && (
                             <div className="flex items-center gap-(--space-8)">
                                 <span className="text-(length:--label-sm-size) leading-(--label-sm-leading) font-medium text-(--gray-dark-hover)">
