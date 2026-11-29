@@ -103,7 +103,7 @@ export default function GuestJoinPage({ meetingId }: { meetingId: string }) {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
             </svg>
           </div>
-          <p className="text-white text-lg font-semibold">You've left the meeting</p>
+          <p className="text-white text-lg font-semibold">You&apos;ve left the meeting</p>
           <p className="text-[#8b949e] text-sm">
             {info?.title ?? 'Meeting'} has ended for you.
           </p>
@@ -203,7 +203,7 @@ export default function GuestJoinPage({ meetingId }: { meetingId: string }) {
           </button>
 
           <p className="text-center text-[#484f58] text-xs">
-            You'll wait in the lobby until the host admits you.
+            You&apos;ll wait in the lobby until the host admits you.
           </p>
         </div>
       </div>
