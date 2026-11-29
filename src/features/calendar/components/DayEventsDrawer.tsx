@@ -12,9 +12,11 @@ interface DayEventsDrawerProps {
     dateKey: string;
     items: DayItem[];
     onClose: () => void;
+    /** Open the details popover for an item (same as clicking a chip on the grid). */
+    onItemClick?: (dayItem: DayItem, anchor: HTMLElement) => void;
 }
 
-export default function DayEventsDrawer({ dateKey, items, onClose }: DayEventsDrawerProps) {
+export default function DayEventsDrawer({ dateKey, items, onClose, onItemClick }: DayEventsDrawerProps) {
     return (
         <CalendarSideDrawer
             icon="/icons/calendar.svg"
@@ -25,21 +27,27 @@ export default function DayEventsDrawer({ dateKey, items, onClose }: DayEventsDr
         >
             <ul className="flex flex-col gap-(--space-12)">
                 {items.map(dayItem => (
-                    <li key={dayItem.key} className={`flex flex-col p-(--space-12) rounded-(--radius-md) ${DAY_ITEM_CARD_BACKGROUND[dayItem.kind]}`}>
-                        {/* Holidays are all-day: Figma shows only the name */}
-                        {dayItem.kind !== 'holiday' && (
-                            <span className="text-(length:--label-sm-size) leading-(--label-sm-leading) font-medium text-(--gray-dark-active)">
-                                {formatTimeRange(dayItem.start, dayItem.end)}
+                    <li key={dayItem.key}>
+                        <button
+                            type="button"
+                            className={`w-full text-left flex flex-col p-(--space-12) rounded-(--radius-md) ${DAY_ITEM_CARD_BACKGROUND[dayItem.kind]} ${onItemClick ? 'cursor-pointer hover:brightness-95 transition-[filter]' : ''}`}
+                            onClick={onItemClick ? (e) => onItemClick(dayItem, e.currentTarget) : undefined}
+                        >
+                            {/* Holidays are all-day: Figma shows only the name */}
+                            {dayItem.kind !== 'holiday' && (
+                                <span className="text-(length:--label-sm-size) leading-(--label-sm-leading) font-medium text-(--gray-dark-active)">
+                                    {formatTimeRange(dayItem.start, dayItem.end)}
+                                </span>
+                            )}
+                            <span className="text-(length:--body-md-size) leading-(--body-md-leading) font-medium text-(--neutral-normal)">
+                                {dayItem.title}
                             </span>
-                        )}
-                        <span className="text-(length:--body-md-size) leading-(--body-md-leading) font-medium text-(--neutral-normal)">
-                            {dayItem.title}
-                        </span>
-                        {dayItem.description && (
-                            <span className="text-(length:--label-md-size) leading-(--label-md-leading) font-medium text-(--gray-dark-hover)">
-                                {dayItem.description}
-                            </span>
-                        )}
+                            {dayItem.description && (
+                                <span className="text-(length:--label-md-size) leading-(--label-md-leading) font-medium text-(--gray-dark-hover)">
+                                    {dayItem.description}
+                                </span>
+                            )}
+                        </button>
                     </li>
                 ))}
             </ul>

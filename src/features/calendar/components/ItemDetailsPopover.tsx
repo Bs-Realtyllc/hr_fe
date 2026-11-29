@@ -1,11 +1,14 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { format, parseISO } from 'date-fns';
 import { BSRealtyAvatar } from '@bsrealtyllc/design-system';
 import MaskIcon from '@/components/ui/MaskIcon';
+import { api } from '@/lib/api';
 import type { DayItem } from '../dayItems';
+import type { MeetingEvent } from '../meetingsApi';
+import { calendarEventsApi } from '../calendarEventsApi';
 import { profilePhotoUrl } from '../profilePhoto';
 import { useCopyLink } from '../useCopyLink';
 import { useEmployeeDirectory } from '../useEmployeeDirectory';
@@ -24,6 +27,18 @@ const ICON_CHIP: Record<DayItem['kind'], { background: string; color: string }> 
 
 /** Space between the chip and the popover, and from the viewport edges */
 const GAP = 8;
+
+/**
+ * Derives a human-readable meeting code from the LiveKit room name.
+ * "mtg-xxxxxxxx-xxxx-..." → "xxx-xxxx-xxx" (first 10 hex chars, formatted).
+ */
+function meetingCode(roomName: string | null | undefined): string | null {
+    if (!roomName) return null;
+    // Strip "mtg-" prefix, remove dashes, take first 10 hex chars
+    const hex = roomName.replace(/^mtg-/, '').replace(/-/g, '').slice(0, 10).toLowerCase();
+    if (hex.length < 10) return null;
+    return `${hex.slice(0, 3)}-${hex.slice(3, 7)}-${hex.slice(7, 10)}`;
+}
 
 /** "Friday, Nov 15, 2026, 12:00 PM - 4:00 PM" (or "…, All day" for holidays) */
 function whenLabel(dayItem: DayItem) {
@@ -72,13 +87,50 @@ interface ItemDetailsPopoverProps {
     onDelete?: () => void;
     /** Show Edit and Delete. False for users who may not change this item (holidays never show them). */
     canModify?: boolean;
+    /** Called with join token + url when user clicks "Join meeting" on an active LiveKit room. */
+    onJoin?: (token: string, url: string, meeting: MeetingEvent) => void;
+    /** Called with join token + url when user clicks "Join event" on an online calendar event. */
+    onJoinEvent?: (token: string, url: string) => void;
 }
 
-export default function ItemDetailsPopover({ dayItem, anchor, onClose, onEdit, onDelete, canModify = true }: ItemDetailsPopoverProps) {
+export default function ItemDetailsPopover({ dayItem, anchor, onClose, onEdit, onDelete, canModify = true, onJoin, onJoinEvent }: ItemDetailsPopoverProps) {
     const panelRef = useRef<HTMLDivElement>(null);
     const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
     const { employees } = useEmployeeDirectory();
     const { copied, copyError, copy } = useCopyLink();
+
+    const [joining, setJoining] = useState(false);
+    const [joinError, setJoinError] = useState('');
+
+    const handleJoin = async () => {
+        if (dayItem.kind !== 'meeting') return;
+        setJoining(true);
+        setJoinError('');
+        try {
+            const data = await api.get<{ token: string; url: string; room: string }>(
+                `/google/meetings/${dayItem.item.id}/join`
+            );
+            onJoin?.(data.token, data.url, dayItem.item);
+        } catch (err: any) {
+            setJoinError(err.message ?? 'Failed to join meeting');
+        } finally {
+            setJoining(false);
+        }
+    };
+
+    const handleJoinEvent = async () => {
+        if (dayItem.kind !== 'event') return;
+        setJoining(true);
+        setJoinError('');
+        try {
+            const data = await calendarEventsApi.join(dayItem.item.id);
+            onJoinEvent?.(data.token, data.url);
+        } catch (err: any) {
+            setJoinError(err.message ?? 'Failed to join event');
+        } finally {
+            setJoining(false);
+        }
+    };
 
     // Right of the chip if it fits, otherwise left; top-aligned, kept on screen.
     // Re-run on scroll/resize so the popover stays next to its chip.
@@ -129,7 +181,10 @@ export default function ItemDetailsPopover({ dayItem, anchor, onClose, onEdit, o
     const description = dayItem.kind === 'holiday' ? dayItem.item.message : dayItem.description;
     const meetLink = dayItem.kind === 'holiday' ? null : dayItem.item.meet_link ?? null;
     const location = dayItem.kind === 'event' && dayItem.item.event_type === 'in-person' ? dayItem.item.location : null;
-    const attendeeEmails = dayItem.kind === 'holiday' ? [] : dayItem.item.attendees ?? [];
+    const attendeeEmails = dayItem.kind === 'holiday' ? [] : (Array.isArray(dayItem.item.attendees) ? dayItem.item.attendees : []);
+    const isMeeting = dayItem.kind === 'meeting';
+    const isOnlineEvent = dayItem.kind === 'event' && dayItem.item.event_type === 'online';
+    const code = isMeeting ? meetingCode(dayItem.item.livekit_room_name) : null;
 
     return createPortal(
         // Transparent full-screen layer: catches the click outside to close
@@ -169,7 +224,32 @@ export default function ItemDetailsPopover({ dayItem, anchor, onClose, onEdit, o
                     </div>
                 </div>
 
-                {(description || meetLink || location || attendeeEmails.length > 0) && (
+                {/* Join meeting — always available, room is created on demand */}
+                {(isMeeting || isOnlineEvent) && (
+                    <div className="flex flex-col gap-(--space-8)">
+                        <button
+                            type="button"
+                            onClick={isMeeting ? handleJoin : handleJoinEvent}
+                            disabled={joining}
+                            className="button button--primary button--xs calendar-button-pill self-start"
+                        >
+                            {joining ? 'Joining…' : isMeeting ? 'Join meeting' : 'Join event'}
+                        </button>
+                        {code && (
+                            <div className="flex items-center gap-(--space-8)">
+                                <span className="text-(length:--label-sm-size) leading-(--label-sm-leading) font-medium text-(--gray-dark-hover)">
+                                    Meeting code: <span className="font-mono tracking-widest text-(--neutral-normal)">{code}</span>
+                                </span>
+                                <HeaderAction icon="/icons/copy.svg" label="Copy meeting code" color="var(--gray-dark-hover)" onClick={() => copy(code)} />
+                            </div>
+                        )}
+                        {joinError && (
+                            <p className="text-(length:--label-sm-size) leading-(--label-sm-leading) text-(--error-normal)" role="alert">{joinError}</p>
+                        )}
+                    </div>
+                )}
+
+                {(description || meetLink || location || attendeeEmails.length > 0) && (  // meetLink = external video URL on calendar events
                     <div className="flex flex-col gap-(--space-12)">
                         {description && (
                             <section className="flex flex-col">
@@ -179,14 +259,14 @@ export default function ItemDetailsPopover({ dayItem, anchor, onClose, onEdit, o
                         )}
 
                         {meetLink && (
-                            <Section title="Video-conference URL">
+                            <Section title="Video call link">
                                 <a
                                     href={meetLink}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="button button--primary button--xs calendar-button-pill self-start"
                                 >
-                                    Join with Google Meet
+                                    Join video call
                                 </a>
                                 <div className="flex items-center justify-between gap-(--space-8)">
                                     <span className="truncate text-(length:--label-sm-size) leading-(--label-sm-leading) font-medium text-(--gray-dark-hover)">

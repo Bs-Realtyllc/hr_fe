@@ -100,7 +100,15 @@ function AudioMessage({ src: initialSrc, duration }: { src: string; duration: nu
     <div className="mt-1 flex w-fit max-w-full items-center gap-2.5 rounded-lg border border-[#1e1f22] bg-[#2b2d31] px-3 py-2">
       <span className="text-lg">🎙️</span>
       {failed
-        ? <span className="text-sm text-[#949ba4]">Audio unavailable</span>
+        ? (
+          <span className="flex items-center gap-2 text-sm text-[#949ba4]">
+            Audio unavailable
+            <button
+              className="rounded px-2 py-0.5 text-xs font-medium text-[#5865f2] hover:underline"
+              onClick={() => { retriedRef.current = false; setFailed(false); setSrc(initialSrc); }}
+            >Retry</button>
+          </span>
+        )
         : <audio controls src={src} onError={handleError} className="h-9 min-w-0 max-w-[300px] [color-scheme:dark]" preload="metadata" />}
       <span className="shrink-0 text-xs tabular-nums text-[#949ba4]">{mins}:{secs}</span>
     </div>
@@ -204,9 +212,14 @@ export default function InboxClient() {
   const [dmConversations, setDmConversations] = useState<DirectMessage[]>([]);
 
   const msgEndRef           = useRef<HTMLDivElement>(null);
+  const msgScrollRef        = useRef<HTMLDivElement>(null);
   const inputRef            = useRef<HTMLTextAreaElement>(null);
+  // LRU channel cache: keep messages for at most MAX_MSG_CHANNELS channels
+  const MAX_MSG_CHANNELS    = 5;
+  const recentChannelsRef   = useRef<string[]>([]);
   const typingTimer         = useRef<ReturnType<typeof setTimeout> | null>(null);
   const heartbeatRef        = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pongWatchdogRef     = useRef<ReturnType<typeof setTimeout> | null>(null);
   const socketRef           = useRef<Socket | null>(null);
   const selChIdRef          = useRef(selectedChannelId);
   const selDmIdRef          = useRef(selectedDmId);
@@ -214,6 +227,8 @@ export default function InboxClient() {
   const curUserNameRef      = useRef(user?.name ?? 'You');
   const myIdRef             = useRef(user?.id?.toString() ?? 'me');
   const inVoiceRef          = useRef<string | null>(null);
+  const autoRejoinRef       = useRef(false);
+  const toastCounterRef     = useRef(0);
 
   useEffect(() => { selChIdRef.current    = selectedChannelId; }, [selectedChannelId]);
   useEffect(() => { selDmIdRef.current    = selectedDmId;      }, [selectedDmId]);
@@ -291,8 +306,17 @@ export default function InboxClient() {
   useEffect(() => {
     if (!selectedChannelId) return;
     if (channels.find(c => c.id === selectedChannelId)?.type === 'voice') return;
+    // Track recency so we can prune the oldest channels from memory
+    recentChannelsRef.current = [
+      selectedChannelId,
+      ...recentChannelsRef.current.filter(id => id !== selectedChannelId),
+    ].slice(0, MAX_MSG_CHANNELS);
+    const keepChannels = new Set(recentChannelsRef.current);
     api.get<any[]>(`/inbox/channels/${selectedChannelId}/messages`).then(d => {
-      setMessages(prev => [...prev.filter(m => m.channelId !== selectedChannelId), ...d.map(mapApiMessage)]);
+      setMessages(prev => [
+        ...prev.filter(m => m.channelId !== selectedChannelId && keepChannels.has(m.channelId)),
+        ...d.map(mapApiMessage),
+      ]);
       api.post(`/inbox/channels/${selectedChannelId}/read`, {}).catch(() => {});
       setChannels(prev => prev.map(c => c.id === selectedChannelId ? { ...c, unread: 0, mentioned: false } : c));
     }).catch(() => {});
@@ -302,8 +326,17 @@ export default function InboxClient() {
   useEffect(() => {
     if (!selectedDmId) return;
     const dmCh = `dm-${selectedDmId}`;
+    // Track recency for DMs too
+    recentChannelsRef.current = [
+      dmCh,
+      ...recentChannelsRef.current.filter(id => id !== dmCh),
+    ].slice(0, MAX_MSG_CHANNELS);
+    const keepChannels = new Set(recentChannelsRef.current);
     api.get<any[]>(`/inbox/dms/${selectedDmId}/messages`).then(d => {
-      setMessages(prev => [...prev.filter(m => m.channelId !== dmCh), ...d.map((m: any) => mapApiDm(m, dmCh))]);
+      setMessages(prev => [
+        ...prev.filter(m => m.channelId !== dmCh && keepChannels.has(m.channelId)),
+        ...d.map((m: any) => mapApiDm(m, dmCh)),
+      ]);
       setDmConversations(prev => prev.map(dm => dm.userId === selectedDmId ? { ...dm, unread: undefined } : dm));
     }).catch(() => {});
   }, [selectedDmId]);
@@ -316,10 +349,22 @@ export default function InboxClient() {
     const socket = io(wsUrl, { path: '/ws/inbox', auth: { token }, transports: ['websocket'] });
     socketRef.current = socket;
 
+    // Pong watchdog: if we send pings but never get a pong, the connection is a zombie.
+    // Reconnect after 90 s without a pong (3 missed ping cycles).
+    function resetPongWatchdog() {
+      if (pongWatchdogRef.current) clearTimeout(pongWatchdogRef.current);
+      pongWatchdogRef.current = setTimeout(() => {
+        socket.disconnect();
+        socket.connect();
+      }, 90_000);
+    }
+    socket.on('pong', () => resetPongWatchdog());
+
     socket.on('connect', () => {
       setSocketConnected(true);
       if (heartbeatRef.current) clearInterval(heartbeatRef.current);
-      heartbeatRef.current = setInterval(() => socket.emit('ping'), 28000);
+      heartbeatRef.current = setInterval(() => { socket.emit('ping'); resetPongWatchdog(); }, 28000);
+      resetPongWatchdog();
       // A dropped connection removes us from voice presence server-side; if the
       // LiveKit call is still up, announce ourselves again.
       if (inVoiceRef.current) socket.emit('voice:join', Number(inVoiceRef.current));
@@ -327,6 +372,7 @@ export default function InboxClient() {
     socket.on('disconnect', () => {
       setSocketConnected(false);
       if (heartbeatRef.current) { clearInterval(heartbeatRef.current); heartbeatRef.current = null; }
+      if (pongWatchdogRef.current) { clearTimeout(pongWatchdogRef.current); pongWatchdogRef.current = null; }
     });
 
     socket.on('presence:snapshot', (snap: Record<string, string>) => {
@@ -409,9 +455,11 @@ export default function InboxClient() {
     return () => {
       window.removeEventListener('pagehide', onPageHide);
       // Navigating away from /inbox ends the call (VoiceRoom hangs up LiveKit on unmount).
-      if (inVoiceRef.current) socket.emit('voice:leave', Number(inVoiceRef.current));
+      // Only emit if socket is still connected — pagehide may have already sent it.
+      if (inVoiceRef.current && socket.connected) socket.emit('voice:leave', Number(inVoiceRef.current));
       socket.disconnect(); socketRef.current = null;
       if (heartbeatRef.current) { clearInterval(heartbeatRef.current); heartbeatRef.current = null; }
+      if (pongWatchdogRef.current) { clearTimeout(pongWatchdogRef.current); pongWatchdogRef.current = null; }
       setSocketConnected(false);
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -446,18 +494,66 @@ export default function InboxClient() {
     return () => offs.forEach(fn => fn());
   }, [socketConnected, voiceChannelIds]);
 
-  /* ─ Auto-scroll ─ */
-  useEffect(() => { msgEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [paneMsgs.length]);
+  /* ─ Voice presence sync on socket connect/reconnect ─ */
+  useEffect(() => {
+    if (!socketConnected) return;
+
+    // Mid-session socket reconnect while already in a call: re-subscribe to
+    // presence events (socket room membership is lost on disconnect).
+    if (inVoiceRef.current) {
+      socketRef.current?.emit('voice:join', Number(inVoiceRef.current));
+      return;
+    }
+
+    // First connect after (re)mount: restore voice channel from sessionStorage.
+    if (autoRejoinRef.current) return;
+    autoRejoinRef.current = true;
+    let savedId: string | null = null;
+    try { savedId = sessionStorage.getItem('inbox.activeVoiceChannelId'); } catch {}
+    if (!savedId) return;
+    api.get<VoiceToken>(`/inbox/voice/${savedId}/token`)
+      .then(d => {
+        setVoiceToken(d);
+        setInVoiceChannel(savedId!);
+        socketRef.current?.emit('voice:join', Number(savedId));
+      })
+      .catch(() => {
+        try { sessionStorage.removeItem('inbox.activeVoiceChannelId'); } catch {}
+      });
+  }, [socketConnected]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* ─ Auto-scroll — only when user is within 200px of the bottom ─ */
+  useEffect(() => {
+    const el = msgScrollRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (distanceFromBottom < 200) msgEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [paneMsgs.length]);
 
   /* ─ Navigation ─ */
-  function selChannel(id: string) { setSelectedChannelId(id); setSelectedDmId(null); setChannels(prev => prev.map(c => c.id === id ? { ...c, unread: 0, mentioned: false } : c)); setReplyingTo(null); setShowPins(false); setShowSaved(false); setShowSearch(false); setSearchQuery(''); }
-  function selDm(id: string, name?: string, des?: string) { setSelectedDmId(id); setSelectedChannelId(''); setReplyingTo(null); setShowPins(false); setShowSaved(false); setShowSearch(false); setSearchQuery(''); setDmConversations(prev => { const ex = prev.find(d => d.userId === id); if (ex) return prev.map(d => d.userId === id ? { ...d, unread: undefined } : d); return [{ userId: id, userName: name ?? id, userDesignation: des ?? '', status: 'offline', unread: undefined }, ...prev]; }); }
+  function selChannel(id: string) {
+    setSelectedChannelId(id); setSelectedDmId(null);
+    setChannels(prev => prev.map(c => c.id === id ? { ...c, unread: 0, mentioned: false } : c));
+    setReplyingTo(null); setShowPins(false); setShowSaved(false); setShowSearch(false); setSearchQuery('');
+    // Always scroll to bottom when switching channels
+    requestAnimationFrame(() => msgEndRef.current?.scrollIntoView({ behavior: 'instant' }));
+  }
+  function selDm(id: string, name?: string, des?: string) {
+    setSelectedDmId(id); setSelectedChannelId('');
+    setReplyingTo(null); setShowPins(false); setShowSaved(false); setShowSearch(false); setSearchQuery('');
+    setDmConversations(prev => { const ex = prev.find(d => d.userId === id); if (ex) return prev.map(d => d.userId === id ? { ...d, unread: undefined } : d); return [{ userId: id, userName: name ?? id, userDesignation: des ?? '', status: 'offline', unread: undefined }, ...prev]; });
+    // Always scroll to bottom when switching DMs
+    requestAnimationFrame(() => msgEndRef.current?.scrollIntoView({ behavior: 'instant' }));
+  }
 
   function handleStatus(status: UserStatus) { setUserStatus(status); socketRef.current?.emit('presence:set', status); }
 
   /* ─ Send ─ */
   function sendMsg() {
     const text = inputValue.trim(); if (!text) return;
+    // Clear any pending typing indicator so "X is typing" disappears immediately
+    if (typingTimer.current) { clearTimeout(typingTimer.current); typingTimer.current = null; }
+    if (selectedChannelId) socketRef.current?.emit('typing:stop', selectedChannelId);
     if (selectedDmId) {
       socketRef.current?.emit('dm:send', { toUserId: Number(selectedDmId), content: text });
       setMessages(prev => [...prev, { id: `local-${Date.now()}`, channelId: `dm-${selectedDmId}`, userId: myId, userName: myName, userDesignation: user?.role ?? '', content: text, timestamp: new Date(), edited: false, reactions: [], isLocal: true }]);
@@ -510,6 +606,8 @@ export default function InboxClient() {
   }
 
   function handleKD(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (mentionQuery !== null && e.key === 'Tab') { e.preventDefault(); setMentionQuery(null); return; }
+    if (mentionQuery !== null && e.key === 'Escape') { setMentionQuery(null); return; }
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMsg(); }
     if (e.key === 'Escape') { setReplyingTo(null); setMentionQuery(null); }
   }
@@ -603,6 +701,7 @@ export default function InboxClient() {
         return next;
       });
       socketRef.current?.emit('voice:join', Number(chId));
+      try { sessionStorage.setItem('inbox.activeVoiceChannelId', chId); } catch {}
       selChannel(chId);
     } catch {
       setVoiceToken(null);
@@ -612,6 +711,7 @@ export default function InboxClient() {
     if (!inVoiceChannel) return;
     socketRef.current?.emit('voice:leave', Number(inVoiceChannel));
     setVcOccupants(prev => ({ ...prev, [inVoiceChannel]: (prev[inVoiceChannel] ?? []).filter(n => n !== myName) }));
+    try { sessionStorage.removeItem('inbox.activeVoiceChannelId'); } catch {}
     setInVoiceChannel(null); setVoiceToken(null); setMicMuted(false); setDeafened(false); setCallHands([]);
   }
 
@@ -910,12 +1010,13 @@ export default function InboxClient() {
         {inVoiceChannel && voiceToken && (
           <div className={viewingCall ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
             <VoiceRoom
-              key={voiceToken.token}
+              key={inVoiceChannel}
               token={voiceToken.token}
               serverUrl={voiceToken.url}
               channelName={channels.find(c => c.id === inVoiceChannel)?.name ?? 'Voice'}
               micMuted={micMuted}
               deafened={deafened}
+              isVisible={viewingCall}
               onLeave={leaveVoice}
               onMicMutedChange={setMicMuted}
               onDeafenedChange={setDeafened}
@@ -923,8 +1024,8 @@ export default function InboxClient() {
                 setVcOccupants(prev => ({ ...prev, [inVoiceChannel]: Array.from(new Set(ps.map(p => p.name))) }));
                 setCallHands(ps.filter(p => p.handRaisedAt).map(p => p.name));
               }}
-              onHandRaised={name => setToasts(prev => [...prev, { id: `hand-${name}-${Date.now()}`, type: 'hand', title: name, body: 'raised their hand', channelId: inVoiceChannel }])}
-              onHandLoweredByOther={by => setToasts(prev => [...prev, { id: `hand-lowered-${Date.now()}`, type: 'hand', title: by, body: 'lowered your hand', channelId: inVoiceChannel }])}
+              onHandRaised={name => setToasts(prev => [...prev, { id: `hand-${++toastCounterRef.current}`, type: 'hand', title: name, body: 'raised their hand', channelId: inVoiceChannel }])}
+              onHandLoweredByOther={by => setToasts(prev => [...prev, { id: `hand-lowered-${++toastCounterRef.current}`, type: 'hand', title: by, body: 'lowered your hand', channelId: inVoiceChannel }])}
             />
           </div>
         )}
@@ -935,7 +1036,7 @@ export default function InboxClient() {
             : <PresenceVoiceView channel={selCh} occupants={vcOccupants[selCh.id] ?? []} isInChannel={inVoiceChannel === selCh.id} micMuted={micMuted} deafened={deafened} onJoin={() => joinVoice(selCh.id)} onLeave={leaveVoice} onToggleMic={() => setMicMuted(p => !p)} onToggleDeafen={() => setDeafened(p => !p)} />
         ) : !showSaved ? (
           <>
-            <div className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden [scrollbar-color:#1a1b1e_#2b2d31]')}>
+            <div ref={msgScrollRef} className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden [scrollbar-color:#1a1b1e_#2b2d31]')}>
               {/* Channel / DM welcome — sits at the top of history, pushed down when history is short */}
               <div className="mt-auto px-4 pb-4 pt-16">
                 {activeDm ? (
@@ -1002,7 +1103,7 @@ export default function InboxClient() {
                         <textarea ref={inputRef}
                           className={cn('max-h-[50vh] min-h-[44px] min-w-0 flex-1 resize-none overflow-y-auto border-none bg-transparent py-[11px] text-base leading-[22px] text-[#dbdee1] outline-none placeholder:text-[#6d6f78] focus:ring-0', ui.scroll)}
                           placeholder={activeDm ? `Message @${activeDm.userName}` : selCh ? `Message #${selCh.name}` : 'Send a message'}
-                          value={inputValue} onChange={handleIC} onKeyDown={handleKD} rows={1}
+                          value={inputValue} onChange={handleIC} onKeyDown={handleKD} onBlur={() => setTimeout(() => setMentionQuery(null), 150)} rows={1}
                         />
                         <div className="flex shrink-0 items-center gap-1 py-2.5 pl-2 pr-3">
                           <button className="flex size-8 items-center justify-center rounded text-xl leading-none opacity-70 grayscale transition hover:scale-110 hover:opacity-100 hover:grayscale-0" title="Emoji">😊</button>
@@ -1346,6 +1447,10 @@ function PreJoinModal({ channelName, onJoin, onCancel }: {
   const rafRef    = useRef<number>(0);
 
   async function requestMic() {
+    if (!navigator?.mediaDevices?.getUserMedia) {
+      setMicStatus('denied');
+      return;
+    }
     setMicStatus('checking');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });

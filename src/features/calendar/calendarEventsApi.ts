@@ -34,7 +34,20 @@ export type CalendarEventInput = Pick<
 const BASE = '/calendar-events';
 
 function normalize(event: CalendarEvent): CalendarEvent {
-    return { ...event, attendees: event.attendees ?? [] };
+    let attendees: string[] = [];
+    if (Array.isArray(event.attendees)) {
+        attendees = event.attendees;
+    } else if (typeof event.attendees === 'string') {
+        try { attendees = JSON.parse(event.attendees); } catch { attendees = []; }
+    }
+    const toUtc = (dt: string) =>
+        dt && !dt.endsWith('Z') && !dt.includes('+') ? dt.replace(' ', 'T') + 'Z' : dt;
+    return {
+        ...event,
+        attendees,
+        start_datetime: toUtc(event.start_datetime),
+        end_datetime: toUtc(event.end_datetime),
+    };
 }
 
 export const calendarEventsApi = {
@@ -54,5 +67,9 @@ export const calendarEventsApi = {
 
     async remove(id: number): Promise<void> {
         await api.delete(`${BASE}/${id}`);
+    },
+
+    async join(id: number): Promise<{ token: string; url: string; room: string }> {
+        return api.get<{ token: string; url: string; room: string }>(`${BASE}/${id}/join`);
     },
 };

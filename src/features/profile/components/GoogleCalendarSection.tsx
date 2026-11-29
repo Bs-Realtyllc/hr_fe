@@ -6,7 +6,7 @@ import { useGoogleCalendar } from '../hooks/useGoogleCalendar';
 import type { Flash } from '../hooks/useFlash';
 
 // Admin Profile → Integrations. The company's single Google Calendar account:
-// scheduled meetings (and their Meet links) are created on its calendar.
+// scheduled meetings are synced to its calendar.
 export default function GoogleCalendarSection({ flash }: { flash: Flash }) {
   const { status, loadFailed, busy, loadStatus, connect, sync, disconnect } = useGoogleCalendar(flash);
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
@@ -42,7 +42,7 @@ export default function GoogleCalendarSection({ flash }: { flash: Flash }) {
             </span>
             <p className='text-[14px] font-medium text-(--soft-white-dark-active)'>{statusText}</p>
             <p className='text-[14px] font-medium text-(--soft-white-dark-active)'>
-              Meetings and their Google Meet links are created on this account’s calendar.
+              Meeting invites are synced to this account's calendar.
             </p>
           </div>
         </div>
