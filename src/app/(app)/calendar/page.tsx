@@ -42,6 +42,8 @@ import {
     type MeetingEvent,
     type MeetingInput
 } from "@/features/calendar/meetingsApi";
+import { MeetingRoom } from "@/app/calendar/components/MeetingRoom";
+import { VoiceRoom } from "@/app/(app)/inbox/_components/VoiceRoom";
 import {
     calendarEventsApi,
     type CalendarEvent,
@@ -346,15 +348,13 @@ function ScheduleModal({
         startTime: initial ? instantInZone(initial.start_datetime, initialZone).time : '10:00',
         endTime: initial ? instantInZone(initial.end_datetime, initialZone).time : '10:30',
     });
+    const [recurrenceType, setRecurrenceType] = useState<'daily' | 'weekly' | 'monthly' | ''>( initial?.recurrence_type ?? '');
+    const [recurrenceEndDate, setRecurrenceEndDate] = useState(initial?.recurrence_end_date ? initial.recurrence_end_date.slice(0, 10) : '');
     // The zone the times above are typed in. Changing it keeps the typed times
     // and reads them in the new zone (10:00 stays 10:00, now New York's 10:00).
     const [timeZone, setTimeZone] = useState(initialZone);
-    // Google creates the Meet link when the meeting is scheduled, so it's read-only here
-    const meetLink = initial?.meet_link ?? '';
-
     const [error, setError] = useState('');
     const [saving, setSaving] = useState(false);
-    const { copied, copyError, copy } = useCopyLink();
     const [selectedEmployees, setSelectedEmployees] = useState<Employee[]>([]);
     usePrefillAttendees(initial?.attendees, setSelectedEmployees);
 
@@ -385,6 +385,8 @@ function ScheduleModal({
             end_datetime: zonedToInstant(form.date, form.endTime, timeZone),
             attendees: selectedEmployees.map(employee => employee.email),
             time_zone: timeZone,
+            recurrence_type: recurrenceType || null,
+            recurrence_end_date: (recurrenceType && recurrenceEndDate) ? recurrenceEndDate : null,
         };
 
         setSaving(true);
@@ -404,7 +406,7 @@ function ScheduleModal({
             >
                 <div className="flex items-center justify-between py-(--space-8)">
                     <h2 className="flex items-center gap-(--space-8)">
-                        <MaskIcon src="/icons/google-meet.svg" size={24} color="var(--neutral-normal)" />
+                        <MaskIcon src="/icons/calendar.svg" size={24} color="var(--neutral-normal)" />
                         <span className="text-(length:--text-lg) leading-(--title-lg-leading) font-semibold text-(--neutral-normal)">
                             {initial ? "Edit Meeting" : "Schedule Meeting"}
                         </span>
@@ -489,36 +491,36 @@ function ScheduleModal({
                             endTime={form.endTime}
                         />
 
-                        {/* Figma "url". Google Meet creates the link when the meeting is
-                            scheduled, so it's read-only, with Copy once there is one. */}
+                        {/* Recurrence */}
                         <div className="flex flex-col gap-(--space-8)">
-                            <label className="form-label">Video conference URL</label>
-                            <div className="flex items-center gap-(--space-12)">
-                                <InputField
-                                    value={meetLink}
-                                    readOnly
-                                    placeholder="Created when you schedule"
-                                    className="min-w-0 flex-1"
-                                />
-                                {meetLink && (
-                                    <Button
-                                        type="button"
-                                        size="medium"
-                                        className="calendar-button-medium"
-                                        onClick={() => copy(meetLink)}
-                                    >
-                                        {copied ? "Copied" : "Copy"}
-                                    </Button>
-                                )}
+                            <label className="form-label">Repeat</label>
+                            <div className="flex flex-wrap gap-(--space-12)">
+                                {(['', 'daily', 'weekly', 'monthly'] as const).map(opt => (
+                                    <label key={opt} className="flex items-center gap-(--space-6) cursor-pointer text-(length:--label-sm-size) leading-(--label-sm-leading) font-medium text-(--neutral-normal)">
+                                        <input
+                                            type="radio"
+                                            name="recurrence"
+                                            value={opt}
+                                            checked={recurrenceType === opt}
+                                            onChange={() => setRecurrenceType(opt)}
+                                            className="accent-(--blue-dark-normal)"
+                                        />
+                                        {opt === '' ? 'Does not repeat' : opt.charAt(0).toUpperCase() + opt.slice(1)}
+                                    </label>
+                                ))}
                             </div>
-                            <p className="text-(length:--body-sm-size) leading-(--body-sm-leading) text-(--info-normal)">
-                                {meetLink
-                                    ? "The Google Meet link stays the same when you edit the meeting."
-                                    : "A Google Meet link is created automatically when you schedule."}
-                            </p>
-                            {copyError && <p className="text-(length:--body-sm-size) leading-(--body-sm-leading) text-(--error-normal)" role="alert">{copyError}</p>}
+                            {recurrenceType && (
+                                <div className="flex flex-col gap-(--space-4) mt-(--space-4)">
+                                    <label className="form-label">Repeat until</label>
+                                    <InputField
+                                        type="date"
+                                        value={recurrenceEndDate}
+                                        onChange={e => setRecurrenceEndDate(e.target.value)}
+                                        min={form.date}
+                                    />
+                                </div>
+                            )}
                         </div>
-
 
                         {/* No "Attendees" label here, per the Schedule Meeting Figma */}
                         <AttendeePicker
@@ -728,14 +730,6 @@ function EventModal({
             }));
         };
 
-    const generateMeetLink = () => {
-        const code = Math.random().toString(36).substring(2, 5)
-            + "-" + Math.random().toString(36).substring(2, 6)
-            + "-" + Math.random().toString(36).substring(2, 5);
-        setForm(prev => ({ ...prev, meetLink: `https://meet.google.com/${code}` }));
-        resetCopy();
-    };
-
     const submit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (saving) return;
@@ -831,7 +825,6 @@ function EventModal({
                                     aria-pressed={form.eventType === type}
                                     onClick={() => {
                                         setForm(prev => ({ ...prev, eventType: type }));
-                                        if (type === "online" && !form.meetLink) generateMeetLink();
                                         resetCopy();
                                     }}
                                     className={`p-(--space-4) text-(length:--body-md-size) leading-(--body-md-leading) font-medium text-(--neutral-normal) cursor-pointer transition-colors ${form.eventType === type
@@ -911,7 +904,7 @@ function EventModal({
                                     <InputField
                                         value={form.meetLink}
                                         onChange={set("meetLink")}
-                                        placeholder="https://meet.google.com/..."
+                                        placeholder="https://..."
                                         className="min-w-0 flex-1"
                                         onInput={resetCopy}
                                     />
@@ -925,11 +918,7 @@ onClick={() => copy(form.meetLink)}
                                     </Button>
                                 </div>
                                 <p className="text-(length:--body-sm-size) leading-(--body-sm-leading) text-(--info-normal)">
-                                    Add a link, or{" "}
-                                    <button type="button" className="underline" onClick={generateMeetLink}>
-                                        generate one
-                                    </button>
-                                    , to share with attendees.
+                                    Paste a video call URL (Zoom, Teams, etc.) to share with attendees.
                                 </p>
                                 {copyError && <p className="text-(length:--body-sm-size) leading-(--body-sm-leading) text-(--error-normal)" role="alert">{copyError}</p>}
                             </div>
@@ -1077,6 +1066,11 @@ const CalendarPage = () => {
     // Delete a meeting or event — set itemToDelete to ask first (ConfirmPopup below).
     // Opened from the details popover's trash icon.
     const [itemToDelete, setItemToDelete] = useState<{ kind: "meeting" | "event"; id: number } | null>(null);
+
+    // LiveKit meeting room — set when user clicks "Join meeting"
+    const [activeRoom, setActiveRoom] = useState<{ token: string; url: string; meeting: MeetingEvent } | null>(null);
+    // LiveKit room for online calendar events — set when user clicks "Join event"
+    const [activeEventRoom, setActiveEventRoom] = useState<{ token: string; url: string; title: string } | null>(null);
 
     // Meetings: the creator or an admin may edit or cancel (the API enforces the same)
     const canManageMeeting = (meeting: MeetingEvent) =>
@@ -1611,6 +1605,10 @@ const CalendarPage = () => {
                     dateKey={openDayKey}
                     items={buildDayItems(openDayKey, meetings, calendarEvents, holidays)}
                     onClose={closeDayDrawer}
+                    onItemClick={(dayItem, anchor) => {
+                        closeDayDrawer();
+                        setSelectedItem({ dayItem, anchor });
+                    }}
                 />
             )}
 
@@ -1640,7 +1638,57 @@ const CalendarPage = () => {
                         setItemToDelete({ kind: dayItem.kind, id: dayItem.item.id });
                         setSelectedItem(null);
                     }}
+                    onJoin={(token, url, meeting) => {
+                        setSelectedItem(null);
+                        setActiveRoom({ token, url, meeting });
+                    }}
+                    onJoinEvent={(token, url) => {
+                        if (selectedItem?.dayItem.kind === "event") {
+                            setActiveEventRoom({ token, url, title: selectedItem.dayItem.title });
+                            setSelectedItem(null);
+                        }
+                    }}
                 />
+            )}
+
+            {activeRoom && (
+                <MeetingRoom
+                    meeting={activeRoom.meeting}
+                    token={activeRoom.token}
+                    serverUrl={activeRoom.url}
+                    isOrganizer={isAdmin(user) || (!!user && activeRoom.meeting.created_by === user.id)}
+                    onLeave={() => setActiveRoom(null)}
+                    onMeetingEnded={() => {
+                        setActiveRoom(null);
+                        reloadItems();
+                    }}
+                />
+            )}
+
+            {activeEventRoom && createPortal(
+                <div className="fixed inset-0 z-[9999] flex flex-col bg-[#111214]">
+                    <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-5 py-3">
+                        <span className="text-sm font-semibold text-[#f2f3f5]">📅 {activeEventRoom.title}</span>
+                        <button
+                            type="button"
+                            onClick={() => setActiveEventRoom(null)}
+                            className="rounded px-3 py-1.5 text-xs font-medium text-[#da373c] hover:bg-[#da373c]/10"
+                        >
+                            Leave
+                        </button>
+                    </div>
+                    <VoiceRoom
+                        token={activeEventRoom.token}
+                        serverUrl={activeEventRoom.url}
+                        channelName={activeEventRoom.title}
+                        micMuted={false}
+                        deafened={false}
+                        onLeave={() => setActiveEventRoom(null)}
+                        onMicMutedChange={() => {}}
+                        onDeafenedChange={() => {}}
+                    />
+                </div>,
+                document.body
             )}
 
             {itemToDelete && (

@@ -1,5 +1,5 @@
-// Meetings on the calendar page: hr_be /google/meetings. Each one is also a
-// Google Calendar event, and Google creates its Meet link.
+// Meetings on the calendar page: hr_be /google/meetings. Meeting invites are
+// optionally synced to Google Calendar. Video calls run on the HR platform via LiveKit.
 // Anyone signed in can schedule; only the creator or an admin can edit or cancel.
 
 import { api } from '@/lib/api';
@@ -21,6 +21,12 @@ export interface MeetingEvent {
     status: 'scheduled' | 'cancelled';
     created_by: number | null;
     creator_name: string | null;
+    /** LiveKit self-hosted room (null until the backend scheduler activates the meeting) */
+    livekit_room_name?: string | null;
+    livekit_room_status?: 'pending' | 'active' | 'closed' | null;
+    recurrence_type?: 'daily' | 'weekly' | 'monthly' | null;
+    recurrence_end_date?: string | null;
+    parent_meeting_id?: number | null;
 }
 
 /**
@@ -30,12 +36,29 @@ export interface MeetingEvent {
  */
 export type MeetingInput = Pick<MeetingEvent, 'title' | 'description' | 'start_datetime' | 'end_datetime' | 'attendees'> & {
     time_zone: string;
+    recurrence_type?: 'daily' | 'weekly' | 'monthly' | null;
+    recurrence_end_date?: string | null;
 };
 
 const BASE = '/google/meetings';
 
 function normalize(meeting: MeetingEvent): MeetingEvent {
-    return { ...meeting, attendees: meeting.attendees ?? [] };
+    // Backend stores attendees as JSON (may come back as a string from MySQL)
+    let attendees: string[] = [];
+    if (Array.isArray(meeting.attendees)) {
+        attendees = meeting.attendees;
+    } else if (typeof meeting.attendees === 'string') {
+        try { attendees = JSON.parse(meeting.attendees); } catch { attendees = []; }
+    }
+    // MySQL datetime columns have no timezone suffix — treat as UTC
+    const toUtc = (dt: string) =>
+        dt && !dt.endsWith('Z') && !dt.includes('+') ? dt.replace(' ', 'T') + 'Z' : dt;
+    return {
+        ...meeting,
+        attendees,
+        start_datetime: toUtc(meeting.start_datetime),
+        end_datetime: toUtc(meeting.end_datetime),
+    };
 }
 
 export const meetingsApi = {

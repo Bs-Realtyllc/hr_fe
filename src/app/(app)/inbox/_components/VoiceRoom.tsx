@@ -72,6 +72,9 @@ interface VoiceRoomProps {
   onHandRaised?: (name: string) => void;
   /** Shown when the local user's hand is lowered by a moderator. */
   onHandLoweredByOther?: (byName: string) => void;
+  /** Whether this panel is currently visible (not CSS display:none). Used to
+   *  resume video playback after being hidden by tab-switching within the app. */
+  isVisible?: boolean;
 }
 
 /** Set to false if you want people to join with camera off. */
@@ -86,6 +89,11 @@ function startLocalVAD(
   let ctx: AudioContext | null = null;
   let raf = 0;
   let stream: MediaStream | null = null;
+
+  if (!navigator?.mediaDevices?.getUserMedia) {
+    // Not in a secure context (HTTP) — microphone API is unavailable
+    return () => {};
+  }
 
   navigator.mediaDevices.getUserMedia({ audio: true, video: false })
     .then(s => {
@@ -160,6 +168,7 @@ export function VoiceRoom({
   onParticipantsChange,
   onHandRaised,
   onHandLoweredByOther,
+  isVisible = true,
 }: VoiceRoomProps) {
   // Room event handlers are registered once on mount; read callbacks through
   // refs so they always reach the parent's latest closures.
@@ -170,6 +179,11 @@ export function VoiceRoom({
   const screenVideoRef = useRef<Map<string, HTMLVideoElement>>(new Map());
   const permStatusRef  = useRef<PermissionStatus | null>(null);
   const vadCleanupRef  = useRef<(() => void) | null>(null);
+  // Ref that always holds the current deafened value so the TrackSubscribed
+  // closure (registered once on mount) doesn't use a stale captured value.
+  const deafenedRef    = useRef(deafened);
+  // Container ref for video-resume nudging.
+  const panelRef       = useRef<HTMLDivElement>(null);
   // Always mounted (visibility toggled by CSS, not conditional render) so this
   // node already exists in the DOM the moment a screen-share track arrives —
   // waiting for React to mount it off the `screenSharerName` state update is
@@ -242,6 +256,11 @@ export function VoiceRoom({
     cbRef.current.onParticipantsChange?.(list);
   }, [localLevel]);
 
+  // Always points to the latest syncParticipants so room event handlers
+  // registered once on mount ([] dep) always call the current version.
+  const syncRef = useRef(syncParticipants);
+  syncRef.current = syncParticipants;
+
   /* ── Screen share video attach/detach (local + remote) ──── */
   function attachScreenShareVideo(track: Track, key: string) {
     const video = document.createElement('video');
@@ -311,27 +330,29 @@ export function VoiceRoom({
           setConnState(state);
         });
 
-        r.on(RoomEvent.ParticipantConnected,    () => syncParticipants(r));
-        r.on(RoomEvent.ParticipantDisconnected, () => syncParticipants(r));
-        r.on(RoomEvent.ActiveSpeakersChanged,   () => syncParticipants(r));
+        // All handlers use syncRef.current so they always call the latest
+        // syncParticipants even though these handlers are registered only once.
+        r.on(RoomEvent.ParticipantConnected,    () => syncRef.current(r));
+        r.on(RoomEvent.ParticipantDisconnected, () => syncRef.current(r));
+        r.on(RoomEvent.ActiveSpeakersChanged,   () => syncRef.current(r));
         r.on(RoomEvent.LocalTrackPublished,     (pub) => {
           if (pub.source === Track.Source.ScreenShare && pub.track) {
             attachScreenShareVideo(pub.track, 'local');
           }
-          syncParticipants(r); // also picks up the local camera track
+          syncRef.current(r); // also picks up the local camera track
         });
         r.on(RoomEvent.LocalTrackUnpublished,   (pub) => {
           if (pub.source === Track.Source.ScreenShare) {
             detachScreenShareVideo('local');
           }
-          syncParticipants(r);
+          syncRef.current(r);
         });
         r.on(RoomEvent.ParticipantAttributesChanged, (changed, participant) => {
           if (HAND_ATTR in changed && participant.identity !== r.localParticipant.identity && handOf(participant)) {
             playHandChime();
             cbRef.current.onHandRaised?.(participant.name ?? participant.identity);
           }
-          syncParticipants(r);
+          syncRef.current(r);
         });
         r.on(RoomEvent.DataReceived, (payload, sender, _kind, topic) => {
           if (topic !== HAND_TOPIC || !sender) return;
@@ -339,13 +360,13 @@ export function VoiceRoom({
             const msg = JSON.parse(new TextDecoder().decode(payload));
             // Only honour "lower hand" from moderators (role is server-signed).
             if (msg?.type === 'lower' && MODERATOR_ROLES.includes(roleOf(sender) ?? '') && handOf(r.localParticipant)) {
-              r.localParticipant.setAttributes({ [HAND_ATTR]: '' }).then(() => syncParticipants(r)).catch(() => {});
+              r.localParticipant.setAttributes({ [HAND_ATTR]: '' }).then(() => syncRef.current(r)).catch(() => {});
               cbRef.current.onHandLoweredByOther?.(sender.name ?? sender.identity);
             }
           } catch { /* ignore malformed */ }
         });
-        r.on(RoomEvent.TrackMuted,              () => syncParticipants(r));
-        r.on(RoomEvent.TrackUnmuted,            () => syncParticipants(r));
+        r.on(RoomEvent.TrackMuted,              () => syncRef.current(r));
+        r.on(RoomEvent.TrackUnmuted,            () => syncRef.current(r));
         r.on(RoomEvent.AudioPlaybackStatusChanged, () => {
           setAudioBlocked(!r.canPlaybackAudio);
         });
@@ -354,15 +375,16 @@ export function VoiceRoom({
           if (track.kind === Track.Kind.Audio) {
             const audio = new Audio();
             audio.autoplay = true;
-            audio.muted = deafened;
+            // Use ref so we read the live deafened value, not the stale mount-time closure.
+            audio.muted = deafenedRef.current;
             track.attach(audio);
             audio.play().catch(() => setAudioBlocked(true));
             audioRefs.current.set(participant.identity, audio);
           } else if (track.kind === Track.Kind.Video && track.source === Track.Source.ScreenShare) {
             attachScreenShareVideo(track, participant.identity);
           }
-          // Camera video is rendered by <ParticipantVideo> from syncParticipants()
-          syncParticipants(r);
+          // Camera video is rendered by <ParticipantVideo> from syncRef.current()
+          syncRef.current(r);
         });
 
         r.on(RoomEvent.TrackUnsubscribed, (track, _pub: RemoteTrackPublication, participant: RemoteParticipant) => {
@@ -372,7 +394,7 @@ export function VoiceRoom({
           } else if (track.kind === Track.Kind.Video && track.source === Track.Source.ScreenShare) {
             detachScreenShareVideo(participant.identity, track);
           }
-          syncParticipants(r);
+          syncRef.current(r);
         });
 
         await r.connect(serverUrl, token, { autoSubscribe: true });
@@ -478,8 +500,6 @@ export function VoiceRoom({
   const raisedQueue = participants.filter(p => p.handRaisedAt).sort((a, b) => a.handRaisedAt! - b.handRaisedAt!);
   const [handsOpen, setHandsOpen] = useState(false);
 
-  const syncRef = useRef(syncParticipants);
-  syncRef.current = syncParticipants;
   const toggleHand = useCallback(async () => {
     const room = roomRef.current;
     if (!room) return;
@@ -564,8 +584,34 @@ export function VoiceRoom({
 
   /* ── Sync deafen state ──────────────────────────────────── */
   useEffect(() => {
+    deafenedRef.current = deafened;
     audioRefs.current.forEach(audio => { audio.muted = deafened; });
   }, [deafened]);
+
+  /* ── Resume video when tab regains visibility or panel is revealed ── */
+  useEffect(() => {
+    const resumeVideos = () => {
+      panelRef.current?.querySelectorAll<HTMLVideoElement>('video').forEach(v => {
+        if (v.paused) v.play().catch(() => {});
+      });
+      screenVideoRef.current.forEach(v => { if (v.paused) v.play().catch(() => {}); });
+    };
+    const onVisChange = () => { if (document.visibilityState === 'visible') resumeVideos(); };
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => document.removeEventListener('visibilitychange', onVisChange);
+  }, []);
+
+  useEffect(() => {
+    if (!isVisible) return;
+    // Give the browser one frame to un-hide the elements before nudging play.
+    const id = requestAnimationFrame(() => {
+      panelRef.current?.querySelectorAll<HTMLVideoElement>('video').forEach(v => {
+        if (v.paused) v.play().catch(() => {});
+      });
+      screenVideoRef.current.forEach(v => { if (v.paused) v.play().catch(() => {}); });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [isVisible]);
 
   /* ── Helpers ────────────────────────────────────────────── */
   function initials(name: string) {
@@ -606,7 +652,7 @@ export function VoiceRoom({
   );
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto bg-[#111214] p-6 text-[#dbdee1]">
+    <div ref={panelRef} className="relative flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto bg-[#111214] p-6 text-[#dbdee1]">
       <div className="text-center">
         <div className="text-xl font-bold text-[#f2f3f5]">
           🔊 {channelName}
@@ -616,6 +662,13 @@ export function VoiceRoom({
           {participants.length === 0 ? 'No one else here yet' : `${participants.length} in channel`}
         </div>
       </div>
+
+      {/* Insecure context (HTTP) banner */}
+      {!window.isSecureContext && (
+        <div className={banner}>
+          ⚠️ Microphone and camera require a secure connection (HTTPS). Open the app over HTTPS or on localhost to use voice features.
+        </div>
+      )}
 
       {/* Mic permission denied banner */}
       {micDenied && (
