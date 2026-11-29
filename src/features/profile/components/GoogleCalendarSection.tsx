@@ -42,7 +42,7 @@ export default function GoogleCalendarSection({ flash }: { flash: Flash }) {
             </span>
             <p className='text-[14px] font-medium text-(--soft-white-dark-active)'>{statusText}</p>
             <p className='text-[14px] font-medium text-(--soft-white-dark-active)'>
-              Meeting invites are synced to this account's calendar.
+              Meeting invites are synced to this account&apos;s calendar.
             </p>
           </div>
         </div>
