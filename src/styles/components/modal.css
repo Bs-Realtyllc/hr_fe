@@ -63,3 +63,147 @@
   margin: 0 auto 12px;
   color: var(--color-primary);
 }
+
+.project-create-modal {
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
+.project-create-header {
+  margin-bottom: 14px;
+}
+
+.project-create-form .form-group {
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.project-create-form .form-label {
+  font-size: 11px;
+}
+
+.project-create-form .form-input,
+.project-create-form .form-select {
+  min-height: 34px;
+  padding: 7px 9px;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.project-create-form .form-textarea {
+  min-height: 88px;
+  padding: 8px 9px;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.project-team-search-input {
+  height: 36px;
+  width: 100%;
+  border: 1px solid var(--gray-light-active);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  padding: 0 12px 0 36px;
+  color: var(--color-text-body);
+  font-size: 12px;
+  outline: none;
+}
+
+.project-team-search-input:focus {
+  border-color: var(--color-primary);
+}
+
+.project-team-dropdown {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  width: 100%;
+  max-height: 160px;
+  overflow-y: auto;
+  border: 1px solid #E5E7EB;
+  border-radius: var(--radius-sm);
+  background: #fff;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.12);
+}
+
+.project-team-option {
+  display: flex;
+  width: 100%;
+  min-height: 40px;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.project-team-option:hover {
+  background: #F9FAFB;
+}
+
+.project-team-avatar {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: #EAF3F9;
+  color: #235E94;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.project-selected-member {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.project-member-role {
+  max-width: 100px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  padding: 4px;
+  font-size: 10px;
+}
+
+.project-document-dropzone {
+  display: flex;
+  min-height: 92px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  text-align: center;
+}
+
+.project-document-dropzone.is-dragging {
+  border-color: var(--color-primary);
+  background: var(--color-primary-light);
+}
+
+.project-selected-files {
+  width: 100%;
+  max-height: 72px;
+  overflow-y: auto;
+  text-align: left;
+  font-size: 10px;
+  color: var(--color-text-body);
+}
+
+.project-selected-files button {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+}
+
