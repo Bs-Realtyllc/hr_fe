@@ -12,10 +12,14 @@
    Defined once here so the page never hardcodes them. */
 :root {
   --calendar-cell-height: 150px;                 /* "Date_Events" cell (node 2719:16345) */
+  --calendar-cell-height-sm: 56px;               /* not in Figma; phone cell: day number + event dots */
+  --calendar-dot-size: 6px;                      /* not in Figma; phone event dot */
   --calendar-month-picker-width: 245px;          /* "Calender 2" dropdown content */
   --calendar-event-modal-width: 410px;           /* "Createevent": 370px content + 2 × 20px padding */
+  --calendar-time-field-width: 162px;            /* "Createevent" Start / End text fields */
+  --calendar-input-radius: 5px;                  /* Figma "TextField" (278:3376); shared InputField uses 6px */
   --calendar-meeting-modal-width: 590px;         /* "Schedule_meeting": 534px content + 2 × 28px padding */
-  --calendar-attendee-results-max-height: 160px; /* not in Figma; about 3 result rows before scrolling */
+  --calendar-attendee-results-max-height: 240px; /* not in Figma; about 4½ result rows before scrolling */
   --calendar-success-popup-width: 452px;         /* "meeting_schedule_popup" (node 2698:18392) */
   --calendar-popup-content-width: 285px;         /* success + confirm popups' content column */
   --calendar-confirm-icon-size: 52px;            /* "Logout_popup" trash circle (node 3017:29483) */
@@ -25,6 +29,24 @@
   --calendar-day-drawer-control-size: 28px;      /* its calendar icon chip and close button */
   --calendar-details-width: 354px;               /* chip details popover (node 2762:29195): 322px content + 2 × 16px */
   --calendar-popover-z: 200;                     /* same layer as the modals and drawers */
+}
+
+/* ── Phones only: modal shell ──────────────────────────────
+   The shared overlay's 24px padding eats too much width, so the calendar's
+   modals and popups get 12px; both modals scroll inside the screen (dvh
+   keeps the footer buttons above mobile browser bars). 24px = 2 × 12px.
+   Desktop keeps the original sizing. */
+@media (max-width: 639.98px) {
+  .modal-overlay:has(> .calendar-modal),
+  .modal-overlay:has(> .calendar-popup) {
+    padding: var(--space-12);
+  }
+
+  .calendar-modal {
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+  }
 }
 
 /* Labels — Figma "Website/Body/medium emphasized": 14px / 20px / 500 */
@@ -61,6 +83,25 @@
   border-color: var(--blue-dark-normal);
 }
 
+/* Date / Start / End before the user picks a value (Figma "TextField / Default"):
+   the pre-filled value shows grey like a placeholder, with the default #999
+   border (same #FBFCFD background as filled).
+   The doubled class outranks the "filled" rule above. Hover and focus still turn it blue. */
+.calendar-modal .calendar-modal__input--pristine .input-field__container.input-field__container:not(:focus-within):not(:hover) {
+  border-color: var(--soft-white-darker-hover);
+}
+
+.calendar-modal .calendar-modal__input--pristine .input-field__input {
+  color: var(--neutral-light-dark);
+}
+
+/* Figma TextField corners (5px), calendar modals only — the shared InputField's
+   6px is left alone for the rest of the app. The Description textarea below
+   uses the same token. */
+.calendar-modal .input-field__container {
+  border-radius: var(--calendar-input-radius);
+}
+
 /* Inputs with a leading icon (Location): 16px padding + 20px icon + 8px gap */
 .calendar-modal .calendar-modal__input--with-icon .input-field__input {
   padding-left: calc(var(--space-16) + var(--space-20) + var(--space-8));
@@ -93,7 +134,7 @@
   height: var(--space-64);
   padding: var(--space-12) var(--space-16);
   border: 1px solid var(--soft-white-darker-hover);
-  border-radius: var(--radius-sm);
+  border-radius: var(--calendar-input-radius);
   background-color: var(--soft-white-light-active);
   font-family: var(--font-body);
   font-size: var(--body-lg-size);
@@ -135,8 +176,11 @@
 }
 
 /* ── Confirm popup buttons (Figma "Logout_popup") ───────────────────────── */
+/* 125px each per Figma, but shrinks equally when the popup is narrower (phones) */
 .button.calendar-button-confirm {
-  width: var(--calendar-confirm-button-width);
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: var(--calendar-confirm-button-width);
   height: var(--space-40);
 }
 
@@ -180,6 +224,13 @@
   height: 100%;
   box-shadow: var(--shadow-drawer);
   animation: drawer-slide-in 0.2s ease-out; /* keyframes from drawer.css */
+}
+
+/* Phones: keep the bottom (Create event) above the browser bar */
+@media (max-width: 767.98px) {
+  .calendar-day-drawer {
+    height: 100dvh;
+  }
 }
 
 /* ── Chip details popover (Figma node 2762:29195) ─────────────────────── */

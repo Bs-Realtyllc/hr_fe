@@ -2,6 +2,8 @@
 
 import { format, parseISO } from 'date-fns';
 import { DAY_ITEM_CARD_BACKGROUND, formatTimeRange, type DayItem } from '../dayItems';
+import Button from '@/components/ui/Button/Button';
+import MaskIcon from '@/components/ui/MaskIcon';
 import CalendarSideDrawer from './CalendarSideDrawer';
 
 // Figma "+2more" (node 2852:19417): everything on one day, opened from a
@@ -14,9 +16,11 @@ interface DayEventsDrawerProps {
     onClose: () => void;
     /** Open the details popover for an item (same as clicking a chip on the grid). */
     onItemClick?: (dayItem: DayItem, anchor: HTMLElement) => void;
+    /** Admins only. Phones only: there the cell's tap opens this drawer, and the grid has no "+". */
+    onCreateEvent?: () => void;
 }
 
-export default function DayEventsDrawer({ dateKey, items, onClose, onItemClick }: DayEventsDrawerProps) {
+export default function DayEventsDrawer({ dateKey, items, onClose, onItemClick, onCreateEvent }: DayEventsDrawerProps) {
     return (
         <CalendarSideDrawer
             icon="/icons/calendar.svg"
@@ -51,6 +55,20 @@ export default function DayEventsDrawer({ dateKey, items, onClose, onItemClick }
                     </li>
                 ))}
             </ul>
+
+            {/* Not in Figma (desktop has the cell's "+"); wrapper hides it, since .button sets display */}
+            {onCreateEvent && (
+                <div className="md:hidden mt-auto">
+                    <Button
+                        size="small"
+                        className="calendar-button-small w-full"
+                        leftIcon={<MaskIcon src="/icons/plus.svg" size={16} />}
+                        onClick={onCreateEvent}
+                    >
+                        Create event
+                    </Button>
+                </div>
+            )}
         </CalendarSideDrawer>
     );
 }

@@ -28,6 +28,9 @@ const ICON_CHIP: Record<DayItem['kind'], { background: string; color: string }> 
 /** Space between the chip and the popover, and from the viewport edges */
 const GAP = 8;
 
+/** Below Tailwind's md: centre the popover instead of floating it beside the chip */
+const CENTRED_QUERY = '(max-width: 767.98px)';
+
 /**
  * Derives a human-readable meeting code from the LiveKit room name.
  * "mtg-xxxxxxxx-xxxx-..." → "xxx-xxxx-xxx" (first 10 hex chars, formatted).
@@ -40,14 +43,15 @@ function meetingCode(roomName: string | null | undefined): string | null {
     return `${hex.slice(0, 3)}-${hex.slice(3, 7)}-${hex.slice(7, 10)}`;
 }
 
-/** "Friday, Nov 15, 2026, 12:00 PM - 4:00 PM" (or "…, All day" for holidays) */
+/** Date and time, split so the time can't break across lines.
+ *  Figma format: "Friday, Nov 15, 2026" + "12:00PM-4:00PM" ("All day" for holidays). */
 function whenLabel(dayItem: DayItem) {
     if (dayItem.kind === 'holiday') {
-        return `${format(parseISO(dayItem.item.holiday_date), 'EEEE, MMM d, yyyy')}, All day`;
+        return { date: format(parseISO(dayItem.item.holiday_date), 'EEEE, MMM d, yyyy'), time: 'All day' };
     }
     const start = new Date(dayItem.start);
     const end = new Date(dayItem.end);
-    return `${format(start, 'EEEE, MMM d, yyyy')}, ${format(start, 'h:mm a')} - ${format(end, 'h:mm a')}`;
+    return { date: format(start, 'EEEE, MMM d, yyyy'), time: `${format(start, 'h:mma')}-${format(end, 'h:mma')}` };
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -134,10 +138,19 @@ export default function ItemDetailsPopover({ dayItem, anchor, onClose, onEdit, o
 
     // Right of the chip if it fits, otherwise left; top-aligned, kept on screen.
     // Re-run on scroll/resize so the popover stays next to its chip.
+    // Centred instead on phones (no room beside a chip). Desktop is unchanged.
     useLayoutEffect(() => {
         const place = () => {
             const panel = panelRef.current;
             if (!panel) return;
+            if (window.matchMedia(CENTRED_QUERY).matches) {
+                const { width, height } = panel.getBoundingClientRect();
+                setPosition({
+                    top: Math.max(GAP, (window.innerHeight - height) / 2),
+                    left: Math.max(GAP, (window.innerWidth - width) / 2),
+                });
+                return;
+            }
             const chip = anchor.getBoundingClientRect();
             if (chip.bottom < 0 || chip.top > window.innerHeight) {
                 onClose(); // chip scrolled out of view
@@ -161,9 +174,15 @@ export default function ItemDetailsPopover({ dayItem, anchor, onClose, onEdit, o
         place();
         window.addEventListener('scroll', onScroll, true);
         window.addEventListener('resize', place);
+        // Phones: content grows after it opens (attendees load), which moves a centred panel
+        const observer = new ResizeObserver(() => {
+            if (window.matchMedia(CENTRED_QUERY).matches) place();
+        });
+        if (panelRef.current) observer.observe(panelRef.current);
         return () => {
             window.removeEventListener('scroll', onScroll, true);
             window.removeEventListener('resize', place);
+            observer.disconnect();
         };
     }, [anchor, onClose]);
 
@@ -178,6 +197,7 @@ export default function ItemDetailsPopover({ dayItem, anchor, onClose, onEdit, o
     if (typeof document === 'undefined') return null;
 
     const chip = ICON_CHIP[dayItem.kind];
+    const when = whenLabel(dayItem);
     const description = dayItem.kind === 'holiday' ? dayItem.item.message : dayItem.description;
     const meetLink = dayItem.kind === 'holiday' ? null : dayItem.item.meet_link ?? null;
     const location = dayItem.kind === 'event' && dayItem.item.event_type === 'in-person' ? dayItem.item.location : null;
@@ -187,8 +207,9 @@ export default function ItemDetailsPopover({ dayItem, anchor, onClose, onEdit, o
     const code = isMeeting ? meetingCode(dayItem.item.livekit_room_name) : null;
 
     return createPortal(
-        // Transparent full-screen layer: catches the click outside to close
-        <div className="fixed inset-0 z-(--calendar-popover-z)" onClick={onClose}>
+        // Full-screen layer: catches the click outside to close. Transparent on
+        // desktop; dimmed on phones, where the popover is centred like a modal.
+        <div className="fixed inset-0 z-(--calendar-popover-z) max-md:bg-black/35" onClick={onClose}>
             <div
                 ref={panelRef}
                 role="dialog"
@@ -196,7 +217,7 @@ export default function ItemDetailsPopover({ dayItem, anchor, onClose, onEdit, o
                 aria-labelledby="item-details-title"
                 onClick={(e) => e.stopPropagation()}
                 style={position ?? { visibility: 'hidden' }}
-                className="calendar-details fixed w-(--calendar-details-width) max-w-[calc(100vw-var(--space-16))] max-h-[calc(100dvh-var(--space-16))] overflow-y-auto p-(--space-16) flex flex-col gap-(--space-16) bg-(--soft-white-light) rounded-(--radius-md) shadow-(--shadow-popover)"
+                className="calendar-details fixed w-(--calendar-details-width) max-w-[calc(100vw-var(--space-24))] max-h-[calc(100dvh-var(--space-16))] overflow-y-auto p-(--space-16) flex flex-col gap-(--space-16) bg-(--soft-white-light) rounded-(--radius-md) shadow-(--shadow-popover)"
             >
                 {/* Header: icon, title + when, actions */}
                 <div className="flex items-start justify-between gap-(--space-8)">
@@ -209,7 +230,7 @@ export default function ItemDetailsPopover({ dayItem, anchor, onClose, onEdit, o
                                 {dayItem.title}
                             </h2>
                             <span className="text-(length:--label-sm-size) leading-(--label-sm-leading) font-medium text-(--gray-dark-hover)">
-                                {whenLabel(dayItem)}
+                                {when.date}, <span className="whitespace-nowrap">{when.time}</span>
                             </span>
                         </div>
                     </div>
@@ -275,7 +296,7 @@ export default function ItemDetailsPopover({ dayItem, anchor, onClose, onEdit, o
                         )}
 
                         {meetLink && (
-                            <Section title="Video call link">
+                            <Section title="Video-conference URL">
                                 <a
                                     href={meetLink}
                                     target="_blank"
@@ -312,7 +333,8 @@ export default function ItemDetailsPopover({ dayItem, anchor, onClose, onEdit, o
 
                         {attendeeEmails.length > 0 && (
                             <Section title={`Attendees (${attendeeEmails.length})`}>
-                                <ul className="flex flex-col gap-(--space-4)">
+                                {/* Figma: rows stacked with no gap */}
+                                <ul className="flex flex-col">
                                     {attendeeEmails.map(email => {
                                         const employee = employees.find(e => e.email.toLowerCase() === email.toLowerCase());
                                         const name = employee?.name ?? email;

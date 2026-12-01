@@ -43,9 +43,12 @@ export default function CompanyHolidaysCard({ holidays, onViewAll }: CompanyHoli
                 <button
                     type="button"
                     onClick={onViewAll}
-                    className="flex items-center gap-(--space-4) text-(length:--label-lg-size) leading-(--label-lg-leading) font-semibold text-(--blue-salt) hover:text-(--blue-salt-hover) transition-colors cursor-pointer"
+                    aria-label="View Full Holiday List"
+                    className="flex max-sm:shrink-0 items-center gap-(--space-4) text-(length:--label-lg-size) leading-(--label-lg-leading) font-semibold text-(--blue-salt) hover:text-(--blue-salt-hover) transition-colors cursor-pointer"
                 >
-                    View Full Holiday List
+                    {/* Short label on phones so it stays beside the title */}
+                    <span className="sm:hidden">View all</span>
+                    <span className="max-sm:hidden">View Full Holiday List</span>
                     <MaskIcon src="/icons/arrow-right.svg" size={18} />
                 </button>
             }

@@ -21,9 +21,10 @@ interface SummaryCardProps {
 export default function SummaryCard({ icon, iconBackground, iconColor, title, aside, children }: SummaryCardProps) {
     return (
         <section className="flex flex-col gap-(--space-16) p-(--space-16) rounded-(--radius-md) bg-(--soft-white-light)">
-            <div className="flex items-center justify-between gap-(--space-8)">
-                <div className="flex items-center gap-(--space-8)">
-                    <span className={`size-(--space-24) p-(--space-4) flex items-center justify-center rounded-(--radius-xs) ${iconBackground}`}>
+            {/* Phones: wraps the aside under the title when both don't fit */}
+            <div className="flex max-sm:flex-wrap items-center justify-between gap-(--space-8)">
+                <div className="flex max-sm:min-w-0 items-center gap-(--space-8)">
+                    <span className={`size-(--space-24) max-sm:shrink-0 p-(--space-4) flex items-center justify-center rounded-(--radius-xs) ${iconBackground}`}>
                         <MaskIcon src={icon} size={16} color={iconColor} />
                     </span>
                     <h2 className="text-(length:--label-lg-size) leading-(--label-lg-leading) font-semibold text-(--neutral-normal)">
