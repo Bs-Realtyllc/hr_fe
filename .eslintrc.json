@@ -2,5 +2,8 @@
   "root": true,
   "extends": ["next/core-web-vitals", "prettier"],
   "plugins": ["@typescript-eslint"],
-  "ignorePatterns": ["android/", "ios/", "public/", "out/", ".next/", "scripts/"]
+  "ignorePatterns": ["android/", "ios/", "public/", "out/", ".next/", "scripts/"],
+  "rules": {
+    "@next/next/no-img-element": "warn"
+  }
 }

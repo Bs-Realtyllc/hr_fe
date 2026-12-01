@@ -8,6 +8,7 @@ import {
   RoomEvent,
   Track,
   ConnectionState,
+  ConnectionQuality,
   type RemoteTrackPublication,
   type RemoteParticipant,
   type VideoTrack,
@@ -27,6 +28,7 @@ export interface VoiceParticipant {
   videoTrack?: VideoTrack; // camera track (not screen share)
   handRaisedAt?: number;   // ms timestamp the hand went up; undefined = lowered
   role?: string;           // from the server-signed LiveKit token metadata
+  connectionQuality?: ConnectionQuality;
 }
 
 /* Raise hand lives in a LiveKit participant attribute, so everyone — including
@@ -42,6 +44,63 @@ function handOf(p: { attributes?: Readonly<Record<string, string>> }) {
 function roleOf(p: { metadata?: string }) {
   try { return p.metadata ? (JSON.parse(p.metadata).role as string | undefined) : undefined; } catch { return undefined; }
 }
+
+/* ── Connection strength (Discord-style ping) ──────────────── */
+
+/** Round-trip time in ms: WebRTC media path first, signalling socket as fallback. */
+async function measurePing(room: Room): Promise<number | undefined> {
+  const tracks = [
+    ...room.localParticipant.trackPublications.values(),
+    ...[...room.remoteParticipants.values()].flatMap(p => [...p.trackPublications.values()]),
+  ].map(pub => pub.track).filter(Boolean);
+  for (const track of tracks) {
+    try {
+      const report = await track!.getRTCStatsReport();
+      let rtt: number | undefined;
+      report?.forEach((s: any) => {
+        if (s.type === 'candidate-pair' && s.nominated && typeof s.currentRoundTripTime === 'number') {
+          rtt = s.currentRoundTripTime * 1000;
+        }
+      });
+      if (rtt !== undefined) return Math.round(rtt);
+    } catch { /* try the next track */ }
+  }
+  // No media flowing (e.g. alone + muted): use the signal client's ping/pong RTT.
+  const signalRtt = (room as any).engine?.client?.rtt;
+  return typeof signalRtt === 'number' && signalRtt > 0 ? Math.round(signalRtt) : undefined;
+}
+
+/** 0-3 bars, like Discord's connection icon. */
+function barsFor(ping?: number, quality?: ConnectionQuality): number {
+  if (quality === ConnectionQuality.Lost) return 0;
+  if (ping !== undefined) return ping < 100 ? 3 : ping < 250 ? 2 : 1;
+  if (quality === ConnectionQuality.Excellent) return 3;
+  if (quality === ConnectionQuality.Good) return 2;
+  if (quality === ConnectionQuality.Poor) return 1;
+  return 0;
+}
+const BAR_COLORS = ['#f23f43', '#f23f43', '#f0b232', '#23a55a'];
+
+function SignalBars({ bars, title, size = 14 }: { bars: number; title: string; size?: number }) {
+  return (
+    <span className="inline-flex items-end gap-[2px]" style={{ height: size }} title={title} aria-label={title}>
+      {[1, 2, 3].map(i => (
+        <span
+          key={i}
+          className="w-[3px] rounded-sm"
+          style={{ height: `${i * 33}%`, background: i <= bars ? BAR_COLORS[bars] : 'rgba(255,255,255,0.2)' }}
+        />
+      ))}
+    </span>
+  );
+}
+
+const QUALITY_LABEL: Record<string, string> = {
+  [ConnectionQuality.Excellent]: 'Excellent connection',
+  [ConnectionQuality.Good]: 'Good connection',
+  [ConnectionQuality.Poor]: 'Poor connection',
+  [ConnectionQuality.Lost]: 'Connection lost',
+};
 
 /* Short two-tone chime when someone raises their hand. */
 function playHandChime() {
@@ -75,6 +134,11 @@ interface VoiceRoomProps {
   /** Whether this panel is currently visible (not CSS display:none). Used to
    *  resume video playback after being hidden by tab-switching within the app. */
   isVisible?: boolean;
+  /** When true the user is in the lobby (canPublish/canSubscribe are false).
+   *  Skips mic/camera setup on connect. */
+  inLobby?: boolean;
+  /** Called when the organiser admits the lobby user (permissions upgraded). */
+  onAdmitted?: () => void;
 }
 
 /** Set to false if you want people to join with camera off. */
@@ -169,11 +233,15 @@ export function VoiceRoom({
   onHandRaised,
   onHandLoweredByOther,
   isVisible = true,
+  inLobby = false,
+  onAdmitted,
 }: VoiceRoomProps) {
   // Room event handlers are registered once on mount; read callbacks through
   // refs so they always reach the parent's latest closures.
-  const cbRef = useRef({ onParticipantsChange, onHandRaised, onHandLoweredByOther });
-  cbRef.current = { onParticipantsChange, onHandRaised, onHandLoweredByOther };
+  const cbRef = useRef({ onParticipantsChange, onHandRaised, onHandLoweredByOther, onAdmitted });
+  cbRef.current = { onParticipantsChange, onHandRaised, onHandLoweredByOther, onAdmitted };
+  const inLobbyRef = useRef(inLobby);
+  useEffect(() => { inLobbyRef.current = inLobby; }, [inLobby]);
   const roomRef        = useRef<Room | null>(null);
   const audioRefs      = useRef<Map<string, HTMLAudioElement>>(new Map());
   const screenVideoRef = useRef<Map<string, HTMLVideoElement>>(new Map());
@@ -208,6 +276,7 @@ export function VoiceRoom({
   const [cameraDenied, setCameraDenied]         = useState(false);
   const [localLevel, setLocalLevel]             = useState(0);  // 0-1 RMS
   const [screenShareFullScreen, setScreenShareFullScreen] = useState<boolean>(false)
+  const [ping, setPing]                         = useState<number | undefined>(undefined);
 
   const localCameraOn = participants.find(p => p.isLocal)?.isCameraOn ?? false;
 
@@ -230,6 +299,7 @@ export function VoiceRoom({
       videoTrack: local.getTrackPublication(Track.Source.Camera)?.videoTrack,
       handRaisedAt: handOf(local),
       role: roleOf(local),
+      connectionQuality: local.connectionQuality,
     });
 
     let sharerName: string | null = null;
@@ -247,6 +317,7 @@ export function VoiceRoom({
         videoTrack: p.getTrackPublication(Track.Source.Camera)?.videoTrack,
         handRaisedAt: handOf(p),
         role: roleOf(p),
+        connectionQuality: p.connectionQuality,
       });
     });
     if (local.isScreenShareEnabled) sharerName = local.name ?? local.identity;
@@ -365,8 +436,21 @@ export function VoiceRoom({
             }
           } catch { /* ignore malformed */ }
         });
+        r.on(RoomEvent.ConnectionQualityChanged, () => syncRef.current(r));
         r.on(RoomEvent.TrackMuted,              () => syncRef.current(r));
         r.on(RoomEvent.TrackUnmuted,            () => syncRef.current(r));
+        // Lobby → admitted: permissions are upgraded by the organiser via the server SDK.
+        r.on(RoomEvent.ParticipantPermissionsChanged, (prevPermissions, participant) => {
+          if (participant.identity !== r.localParticipant.identity) return;
+          const wasLobby   = prevPermissions?.canPublish === false;
+          const isAdmitted = participant.permissions?.canPublish === true;
+          if (wasLobby && isAdmitted) {
+            // Enable mic automatically on admission (camera stays off per START_WITH_CAMERA)
+            r.localParticipant.setMicrophoneEnabled(true).catch(() => {});
+            cbRef.current.onAdmitted?.();
+          }
+          syncRef.current(r);
+        });
         r.on(RoomEvent.AudioPlaybackStatusChanged, () => {
           setAudioBlocked(!r.canPlaybackAudio);
         });
@@ -400,8 +484,8 @@ export function VoiceRoom({
         await r.connect(serverUrl, token, { autoSubscribe: true });
         if (cancelled) { r.disconnect(); return; }
 
-        /* Enable mic only if permission not denied */
-        if (!micMuted && permStatusRef.current?.state !== 'denied') {
+        /* Enable mic only if not in lobby and permission not denied */
+        if (!inLobbyRef.current && !micMuted && permStatusRef.current?.state !== 'denied') {
           try {
             await r.localParticipant.setMicrophoneEnabled(true);
           } catch (err: any) {
@@ -416,7 +500,7 @@ export function VoiceRoom({
         }
 
         /* Camera is independent of the mic: a missing/denied camera must not break voice */
-        if (START_WITH_CAMERA) {
+        if (START_WITH_CAMERA && !inLobbyRef.current) {
           try {
             await r.localParticipant.setCameraEnabled(true);
           } catch (err: any) {
@@ -479,6 +563,21 @@ export function VoiceRoom({
       roomRef.current = null;
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* ── Poll ping every 2s while connected ─────────────────── */
+  useEffect(() => {
+    if (connState !== ConnectionState.Connected) { setPing(undefined); return; }
+    let alive = true;
+    const tick = async () => {
+      const room = roomRef.current;
+      if (!room) return;
+      const ms = await measurePing(room);
+      if (alive) setPing(ms);
+    };
+    tick();
+    const id = setInterval(tick, 2000);
+    return () => { alive = false; clearInterval(id); };
+  }, [connState]);
 
   /* ── Screen share toggle ────────────────────────────────── */
   async function toggleScreenShare() {
@@ -798,6 +897,11 @@ export function VoiceRoom({
 
                 {/* Name pill + level, bottom-left */}
                 <div className="absolute bottom-2 left-2 flex max-w-[calc(100%-16px)] items-center gap-1.5 rounded bg-black/60 px-2 py-0.5 text-xs font-medium text-white">
+                  <SignalBars
+                    size={10}
+                    bars={barsFor(p.isLocal ? ping : undefined, p.connectionQuality)}
+                    title={p.isLocal && ping !== undefined ? `Ping: ${ping} ms` : QUALITY_LABEL[p.connectionQuality ?? ''] ?? 'Connection quality unknown'}
+                  />
                   <span className="truncate">{p.name}{p.isLocal ? ' (you)' : ''}</span>
                   {speaking && (
                     <span className="inline-flex h-3 items-end gap-0.5" aria-hidden>
@@ -902,6 +1006,18 @@ export function VoiceRoom({
         >
           <Icon src="/icons/phone-off.svg" />
         </button>
+
+        {/* Your connection strength + ping, Discord-style */}
+        {connState === ConnectionState.Connected && (
+          <div
+            className="ml-1 flex h-8 items-center gap-1.5 rounded-full bg-[#2b2d31] px-3 text-xs font-medium"
+            style={{ color: BAR_COLORS[barsFor(ping, localP?.connectionQuality)] }}
+            title={`Voice connected${ping !== undefined ? ` · ${ping} ms` : ''}${localP?.connectionQuality ? ` · ${QUALITY_LABEL[localP.connectionQuality] ?? ''}` : ''}`}
+          >
+            <SignalBars bars={barsFor(ping, localP?.connectionQuality)} title="" />
+            {ping !== undefined ? `${ping} ms` : '— ms'}
+          </div>
+        )}
 
         {/* Live local mic level indicator in controls bar */}
         {!micMuted && !micDenied && (
