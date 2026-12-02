@@ -2,6 +2,7 @@
 
 import { useId, useState, type FormEvent } from 'react'
 import { api, ApiError } from '@/lib/api';
+import { API_URL } from '@/config/env';
 import { useRouter } from 'next/navigation'
 import Button from '@/components/ui/Button/Button'
 import FileUpload from '@/components/ui/FileUpload/FileUpload'
@@ -46,7 +47,7 @@ type ErrorsState = Partial<Record<DocKey | 'confirm', string>>
 const Page = () => {
     const router = useRouter()
     const confirmId = useId()
-    const { role, layout, data, updateSection, reset } = useOnboarding()
+    const { role, layout, contractTemplate, data, updateSection, reset } = useOnboarding()
     const step = useOnboardingStep('contract-sign', 'other')
     const documents = data.contractDocuments
     const confirmed = data.confirmed
@@ -124,6 +125,25 @@ const Page = () => {
                 </div>
 
                 <form className="flex flex-col gap-10" onSubmit={handleSubmit} noValidate>
+                    {step.visible && contractTemplate && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-(--teal-light-active) px-4 py-3">
+                            <div className="flex min-w-0 flex-col gap-0.5">
+                                <p className="text-[14px] font-medium text-(--neutral-dark)">Contract template</p>
+                                <p className="text-[13px] text-(--gray-dark) break-all">
+                                    Download, fill in and sign this file, then upload the signed copy below.
+                                </p>
+                            </div>
+                            {/* Backend replies with Content-Disposition: attachment and the original file name. */}
+                            <a
+                                href={`${API_URL}/form-layout/template?type=${role}`}
+                                download={contractTemplate.originalName}
+                                className="shrink-0 rounded-md px-3 py-1.5 text-[14px] font-medium text-(--blue-sky-hover) outline hover:bg-(--teal-light-active)"
+                            >
+                                Download template
+                            </a>
+                        </div>
+                    )}
+
                     {fields.length > 0 && (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6  items-end">
                             {fields.map((doc) => (
