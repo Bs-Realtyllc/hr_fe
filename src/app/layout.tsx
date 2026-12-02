@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { plusJakartaSans } from '@/fonts';
-import '@/styles/global.css';
 import '@bsrealtyllc/design-system/style.css';
+import '@/styles/global.css';
 import StoreProvider from '@/store/StoreProvider';
 import { AuthProvider } from '@/contexts/AuthContext';
 import QueryProvider from '@/providers/QueryProvider';

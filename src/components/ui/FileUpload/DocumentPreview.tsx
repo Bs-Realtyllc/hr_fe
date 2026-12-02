@@ -122,13 +122,13 @@ const PdfPreview = ({ file }: DocumentPreviewProps) => {
             className="relative flex h-full w-full items-center justify-center overflow-hidden bg-white"
         >
             {loading && (
-                <p className="absolute z-10 text-sm text-gray-500">
+                <p className="absolute z-10 text-sm text-(--gray-normal)">
                     Loading PDF preview...
                 </p>
             )}
 
             {error ? (
-                <p className="text-sm text-gray-500">
+                <p className="text-sm text-(--gray-normal)">
                     PDF preview unavailable.
                 </p>
             ) : (

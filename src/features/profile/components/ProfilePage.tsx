@@ -138,11 +138,12 @@ export default function ProfilePage() {
 
         {/* ── Tabs ────────────────────────────────────────────────────────────── */}
         {isAdmin ? (
-          <div className="bg-(--soft-white-light) border border-(--soft-white-normal) rounded-lg px-6" style={{ overflow: 'hidden' }}>
+          <div className="bg-(--soft-white-light) border border-(--soft-white-normal) rounded-lg px-6 pb-6" style={{ overflow: 'hidden' }}>
 
             <div className='flex justify-between py-6'>
               <div className='min-w-0 max-w-full overflow-x-auto'>
                 <Tabs
+                  className="m-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                   activeTab={tab}
                   onChange={(newTab) => setTab(newTab as Tab)}
                   tabs={[
@@ -197,12 +198,12 @@ export default function ProfilePage() {
         ) : (
           <div className='flex w-full gap-5 max-[1120px]:flex-col'>
             {/* ≤1120px the tips drop below the profile instead of taking 285px beside it. */}
-            <div className="flex-1 min-w-0 bg-(--soft-white-light) border border-(--soft-white-normal) rounded-lg px-6 p-b-6" style={{ overflow: 'hidden' }}>
+            <div className="flex-1 min-w-0 bg-(--soft-white-light) border border-(--soft-white-normal) rounded-lg px-6 p-b-6" style={{ overflow: 'visible' }}>
 
               <div className='flex justify-between py-6'>
                 <div className='w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'>
                   <Tabs
-                    className="m-1"
+                    className="m-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                     activeTab={employeeTab}
                     onChange={(newTab) => setEmployeeTab(newTab as EmployeeTab)}
                     tabs={[
@@ -211,38 +212,37 @@ export default function ProfilePage() {
                       { label: 'Bank Details', value: 'bank' },
                       { label: 'Documents', value: 'documents' },
                       // { label: 'Organization', value: 'organization' },
-                      { label: 'Security', value: 'security' },
-                      { label: 'Notification', value: 'notification' },
+                      // { label: 'Security', value: 'security' },
+                      // { label: 'Notification', value: 'notification' },
                     ]}
                   />
                 </div>
               </div>
               <div className='max-w-[824px]'>
-              {employeeTab === 'personal' && <EmployeePersonalInformation />}
-              {employeeTab === 'employment' && <EmployeeEmployment />}
-              {employeeTab === 'bank' && <EmployeeBank />}
-              {employeeTab === 'documents' && <EmployeeDocuments />}
-              {/* Organization tab hidden for employees (dev change) — kept for re-enabling:
+                {employeeTab === 'personal' && <EmployeePersonalInformation />}
+                {employeeTab === 'employment' && <EmployeeEmployment />}
+                {employeeTab === 'bank' && <EmployeeBank />}
+                {employeeTab === 'documents' && <EmployeeDocuments />}
+                {/* Organization tab hidden for employees (dev change) — kept for re-enabling:
               {employeeTab === 'organization' && (
                 <div className='pt-2'>
                   <OrganizationSection isAdmin={isAdmin} profile={profile} company={company} team={team} />
                 </div>
               )} */}
-              {employeeTab === 'security' && (
-                <div className='max-w-[929px] flex flex-col gap-11 pt-2'>
-                  <LoginSecuritySection twoFactor={twoFactor} loginHistory={loginHistory} trustedDevices={trustedDevices} />
+                {/* {employeeTab === 'security' && (
+                  <div className='max-w-[929px] flex flex-col gap-11 pt-2'>
+                    <LoginSecuritySection twoFactor={twoFactor} loginHistory={loginHistory} trustedDevices={trustedDevices} />
 
-                  {/* divider */}
-                  <div className='border border-(--neutral-light-hover)'></div>
+                    <div className='border border-(--neutral-light-hover)'></div>
 
-                  <SecurityNotificationsSection notifications={notifications} />
-                </div>
-              )}
-              {employeeTab === 'notification' && (
-                <div className='max-w-[532px] flex flex-col gap-11 pt-2'>
-                  <EmailNotificationsSection notifications={notifications} />
-                </div>
-              )}
+                    <SecurityNotificationsSection notifications={notifications} />
+                  </div>
+                )} */}
+                {/* {employeeTab === 'notification' && (
+                  <div className='max-w-[532px] flex flex-col gap-11 pt-2'>
+                    <EmailNotificationsSection notifications={notifications} />
+                  </div>
+                )} */}
               </div>
             </div>
             <ProfileTipsSidebar />

@@ -701,7 +701,7 @@ export default function PolicyDocuments({
     : hasFolders || fileView === 'grid';
   return (
 
-    <div className=' w-full flex flex-col gap-6 mt-4'>
+    <div className=' w-full flex flex-col gap-5 mt-5 '>
 
       {activeFolder && (
         <div className="flex px-3 items-center gap-2 text-[14px] font-medium ">
@@ -725,17 +725,14 @@ export default function PolicyDocuments({
       )}
 
       {/* search box section */}
-      {(hasContent || activeFolder) && <div className="w-full  flex gap-3">
-        <div className='flex w-full gap-3'>
-          <div className="search-bar w-full">
-
-            <span
-              className="icon-mask search-bar-icon"
-              style={{ WebkitMaskImage: 'url(/icons/search.svg)', maskImage: 'url(/icons/search.svg)' }}
-            />
+      {(policies.length > 0 || folders.length > 0 || activeFolder) && <div className="w-full  items-center flex gap-3 ">
+        <div className='flex w-full gap-3 '>
+          <div className="search-bar w-full " >
+            <MaskIcon className="search-bar-icon" src='/icons/search.svg' />
 
             <input
-              className="form-input"
+              id='search'
+              className="w-full h-full  outline-none"
               placeholder="Search by title..."
               value={search}
               onChange={e => setSearch(e.target.value)}
@@ -745,7 +742,7 @@ export default function PolicyDocuments({
 
           {/* List / Grid toggle: show only when no folders exist */}
           {(!hasFolders || activeFolder) && (
-            <div className="flex p-2 rounded-lg bg-(--soft-white-light) gap-1">
+            <div className="flex p-2 rounded-lg bg-(--soft-white-light) gap-1 min-w-[100px] justify-center items-center">
 
               {/* List View */}
               <button
@@ -840,18 +837,15 @@ export default function PolicyDocuments({
 
       }
 
-      <div className="h-full ">
+      <div className="h-full">
 
-        <div className='' style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+        <div className='' style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
 
 
 
           {isAdmin && (
 
             <>
-              <div className="flex mt-4 gap-2">
-              </div>
-
               {/* Individual PDF input */}
               <input
                 ref={individualFileInputRef}
@@ -1750,12 +1744,15 @@ export default function PolicyDocuments({
                 <span> documents selected</span>
               </div>
               <div className='flex gap-1 items-center'>
-                <Button variant='text' size='xs' leftIcon={<MaskIcon src='/icons/folder-01.svg' size={14} />} onClick={(e) => setShowCreateFolder(true)}>Create Folder</Button>
+                <button
+                  className='flex items-center gap-1 text-[12px] font-medium text-(--blue-dark-darker) hover:text-(--blue-sky)'
+                  onClick={(e) => setShowCreateFolder(true)} >
+                  <MaskIcon src='/icons/folder-01.svg' size={14} /> Create Folder</button>
 
                 <span className='border-r border-(--soft-white-dark-hover) h-4'></span>
 
-                <Button variant='text' size='xs' leftIcon={<MaskIcon src='/icons/cross-outline.svg' size={14} />} onClick={() => setSelectedPolicyIds([])}
-                >Cancel</Button>
+                <button className='flex items-center gap-1 text-[12px] font-medium text-(--blue-dark-darker) hover:text-(--blue-sky) ' onClick={() => setSelectedPolicyIds([])}
+                > <MaskIcon src='/icons/cross-outline.svg' size={14} /> Cancel</button>
               </div>
 
             </div>

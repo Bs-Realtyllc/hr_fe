@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { profileService } from "@/features/profile/api/profileService";
 import type { Gender, Profile } from "@/types";
 import { BSRealtyDropdown } from "@bsrealtyllc/design-system";
+import MaskIcon from "@/components/ui/MaskIcon";
+import { showToast } from "@/lib/toast";
 
 const EmployeePersonalInformation = () => {
   const [loading, setLoading] = useState(true);
@@ -113,10 +115,11 @@ const EmployeePersonalInformation = () => {
         nationality: personalInfo.nationality,
         discord_username: personalInfo.discord_username,
       });
-      console.log("Updated Personal Info:", personalInfo);
       setIsEditingPersonal(false);
+      showToast("success", "Personal information updated successfully");
     } catch (err: any) {
-      alert(err.message || "Failed to update personal details");
+      showToast("error", err.message || "Failed to update information");
+
     }
   };
 
@@ -130,10 +133,10 @@ const EmployeePersonalInformation = () => {
         current_address: contactInfo.currentAddress,
         permanent_address: contactInfo.permanentAddress,
       });
-      console.log("Updated Contact Info:", contactInfo);
       setIsEditingContact(false);
+      showToast("success", "Contact information updated successfully");
     } catch (err: any) {
-      alert(err.message || "Failed to update contact info");
+      showToast("error", err.message || "Failed to update information");
     }
   };
 
@@ -147,12 +150,11 @@ const EmployeePersonalInformation = () => {
         emergency_contact_phone: emergencyInfo.phone,
         emergency_contact_address: emergencyInfo.address,
       });
-      console.log("Updated Personal Info:", personalInfo);
-      setIsEditingPersonal(false);
+      setIsEditingEmergency(false);
+      showToast("success", "Emergency contact updated successfully");
     } catch (err: any) {
-      alert(err.message || "Failed to update personal details");
+      showToast("error", err.message || "Failed to update information");
     }
-    setIsEditingEmergency(false);
   };
 
   if (loading)
@@ -178,7 +180,7 @@ const EmployeePersonalInformation = () => {
   );
 
   return (
-    <div className="flex flex-col gap-4 mb-20">
+    <div className="flex flex-col gap-4 pb-4 ">
       {/* Personal detail */}
       <div className="flex flex-col gap-4 p-3">
         <div className="flex justify-between ">
@@ -194,25 +196,23 @@ const EmployeePersonalInformation = () => {
 
             {isEditingPersonal ? (
               <div className="flex justify-end gap-2">
-                <Button type="submit" size="xs" onClick={handleSavePersonal}>
+                <Button type="submit" size="xs" form="personal-info-form" >
                   Save Changes
                 </Button>
               </div>
             ) : (
-              <Button
-                className="text-(--blue-dark-normal)!"
-                variant="text"
-                size="xs"
+              <button
+                className="text-[14px] text-(--blue-dark-normal) font-medium flex items-center gap-1 hover:text-(--blue-dark-hover)"
                 onClick={() => setIsEditingPersonal(!isEditingPersonal)}
-                leftIcon={renderMaskIcon("/icons/edit-4.svg")}
               >
+                <MaskIcon src="/icons/edit-pencil.svg" size="14px" />
                 Edit
-              </Button>
+              </button>
             )}
           </div>
         </div>
 
-        <form onSubmit={handleSavePersonal}>
+        <form onSubmit={handleSavePersonal} id="personal-info-form">
           {/* Full Name */}
           <div className="flex border-b border-(--neutral-light) justify-between py-3 gap-[6px] sm:items-center sm:gap-[16px] max-sm:flex-col">
             <label
@@ -241,9 +241,9 @@ const EmployeePersonalInformation = () => {
               Date of Birth
             </label>
             {isEditingPersonal ? (
-              <div className="w-40 max-sm:w-full">
-                <InputField
-                  className="h-9! text-end!"
+              <div className="w-30 max-sm:w-full">
+                <input
+                  className="outline-none w-full ring-0 focus:border-0 focus:outline-none focus:ring-0 active:border-0 hover:border-0 text-end text-[14px] font-medium text-(--white-darker) mr-0 "
                   id="dob"
                   type="date"
                   value={personalInfo.dob}
@@ -270,7 +270,7 @@ const EmployeePersonalInformation = () => {
             {isEditingPersonal ? (
               <div className="pb-1">
                 <BSRealtyDropdown
-                  className="w-40! max-sm:w-full! [&_.bsr-dropdown\_input-wrapper]:h-9! [&_.bsr-dropdown\_input]:h-full! "
+                  className="w-40! max-sm:w-full!  [&_.bsr-dropdown\_input-wrapper]:border-none! [&_.bsr-dropdown\_input-wrapper]:h-9! [&_.bsr-dropdown\_input-wrapper]:p-0!  [&_.bsr-dropdown\_input]:h-full! [&_.bsr-dropdown\_input]:text-(--white-darker)! [&_.bsr-dropdown\_input]:text-end!  "
                   value={personalInfo.gender}
                   onChange={(val: string) =>
                     setPersonalInfo({ ...personalInfo, gender: val })
@@ -312,12 +312,12 @@ const EmployeePersonalInformation = () => {
           </div>
 
           {/* DIscord id */}
-          <div className="flex border-b border-(--neutral-light) justify-between py-3 gap-[6px] sm:items-center sm:gap-[16px] max-sm:flex-col">
+          <div className="flex justify-between py-3 gap-[6px] sm:items-center sm:gap-[16px] max-sm:flex-col">
             <label
               htmlFor="discord"
               className="text-[14px] font-medium text-(--gray-darker)"
             >
-              DIscord Username
+              Discord Username
             </label>
 
             <div >
@@ -339,7 +339,7 @@ const EmployeePersonalInformation = () => {
       <div className="flex flex-col gap-4 p-3">
         <div className="flex justify-between ">
           <div className="flex gap-2">
-            <div className="flex justify-center items-center bg-(--blue-sky-light) rounded-full h-7 w-7 text-[#4A6FA5]">
+            <div className="flex justify-center items-center bg-(--blue-sky-light) rounded-full h-7 w-7 text-(--blue-salt)">
               {renderMaskIcon("/icons/mail.svg", "20px")}
             </div>
             <h1 className="text-[16px] font-semibold text-(--gray-darker)">
@@ -350,26 +350,24 @@ const EmployeePersonalInformation = () => {
 
             {isEditingContact ? (
               <div className="flex justify-end gap-2">
-                <Button type="submit" size="xs" onClick={handleSaveContact}>
+                <Button type="submit" size="xs" form="contact-info-form">
                   Save Changes
                 </Button>
               </div>
             ) : (
-              <Button
-                className="text-(--blue-dark-normal)!"
-                variant="text"
-                size="xs"
+              <button
+                className="text-[14px] text-(--blue-dark-normal) font-medium flex items-center gap-1 hover:text-(--blue-dark-hover)"
                 onClick={() => setIsEditingContact(!isEditingContact)}
-                leftIcon={renderMaskIcon("/icons/edit-4.svg")}
               >
+                <MaskIcon src="/icons/edit-pencil.svg" size="14px" />
                 Edit
-              </Button>
+              </button>
             )}
 
           </div>
         </div>
 
-        <form onSubmit={handleSaveContact}>
+        <form onSubmit={handleSaveContact} id="contact-info-form">
           <div className="flex border-b border-(--neutral-light) justify-between py-3 gap-[6px] sm:items-center sm:gap-[16px] max-sm:flex-col">
             <label
               htmlFor="comp-email"
@@ -450,7 +448,7 @@ const EmployeePersonalInformation = () => {
                 disabled={!isEditingContact} />
             </div>
           </div>
-          <div className="flex border-b border-(--neutral-light) justify-between py-3 gap-[6px] sm:items-center sm:gap-[16px] max-sm:flex-col">
+          <div className="flex justify-between py-3 gap-[6px] sm:items-center sm:gap-[16px] max-sm:flex-col">
             <label
               htmlFor="permanent-add"
               className="text-[14px] font-medium text-(--gray-darker)"
@@ -475,7 +473,7 @@ const EmployeePersonalInformation = () => {
       </div>
 
       {/* Emergency Contact */}
-      <div className="flex flex-col gap-4 p-3">
+      <div className="flex flex-col gap-4 p-3 ">
         <div className="flex justify-between ">
           <div className="flex gap-2">
             <div className="flex justify-center items-center bg-(--blue-sky-light) rounded-full h-7 w-7 text-(--blue-salt)">
@@ -488,24 +486,24 @@ const EmployeePersonalInformation = () => {
           <div>
             {isEditingEmergency ? (
               <div className="flex justify-end gap-2">
-                <Button type="submit" size="xs" onClick={handleSaveEmergency}>
+                <Button type="submit" size="xs" form="emergency-info-form">
                   Save Changes
                 </Button>
               </div>
-            ) : (<Button
-              className="text-(--blue-dark-normal)!"
-              variant="text"
-              size="xs"
-              onClick={() => setIsEditingEmergency(!isEditingEmergency)}
-              leftIcon={renderMaskIcon("/icons/edit-4.svg")}
-            >
-              Edit
-            </Button>)}
+            ) : (
+              <button
+                className="text-[14px] text-(--blue-dark-normal) font-medium flex items-center gap-1 hover:text-(--blue-dark-hover)"
+                onClick={() => setIsEditingEmergency(!isEditingEmergency)}
+              >
+                <MaskIcon src="/icons/edit-pencil.svg" size="14px" />
+                Edit
+              </button>
+            )}
 
           </div>
         </div>
 
-        <form onSubmit={handleSaveEmergency}>
+        <form onSubmit={handleSaveEmergency} id="emergency-info-form">
           <div className="flex border-b border-(--neutral-light) justify-between py-3 gap-[6px] sm:items-center sm:gap-[16px] max-sm:flex-col">
             <label
               htmlFor="rel-name"
@@ -576,22 +574,34 @@ const EmployeePersonalInformation = () => {
               Phone Number
             </label>
             <div>
-              <input className="outline-none w-90 max-sm:w-full ring-0 focus:border-0 focus:outline-none focus:ring-0 active:border-0 hover:border-0 text-end text-[14px] font-medium text-(--white-darker) mr-0"
-                id="rel-phone"
-                type="text"
-                value={emergencyInfo.phone}
-                onChange={(e) =>
-                  setEmergencyInfo({
-                    ...emergencyInfo,
-                    phone: e.target.value,
-                  })
-                }
-                disabled={!isEditingEmergency} />
+              {isEditingEmergency ? (
+                <input
+                  className="outline-none w-90 max-sm:w-full ring-0 focus:border-0 focus:outline-none focus:ring-0 text-end text-[14px] font-medium text-(--white-darker)"
+                  id="rel-phone"
+                  type="tel"
+                  maxLength={10}
+                  value={emergencyInfo.phone}
+                  onChange={(e) =>
+                    setEmergencyInfo({
+                      ...emergencyInfo,
+                      phone: e.target.value,
+                    })
+                  }
+                />
+              ) : (
+                <p className="text-end text-[14px] font-medium text-(--white-darker)">
+                  {emergencyInfo.phone
+                    ? `${emergencyInfo.phone.slice(0, 2)}${"*".repeat(
+                      Math.max(0, emergencyInfo.phone.length - 2)
+                    )}`
+                    : "-"}
+                </p>
+              )}
             </div>
           </div>
-          <div className="flex border-b border-(--neutral-light) justify-between py-3 gap-[6px] sm:items-center sm:gap-[16px] max-sm:flex-col">
+          <div className="flex justify-between py-3 gap-[6px] sm:items-center sm:gap-[16px] max-sm:flex-col">
             <label
-              htmlFor="rel-phone"
+              htmlFor="rel-address"
               className="text-[14px] font-medium text-(--gray-darker)"
             >
               Address

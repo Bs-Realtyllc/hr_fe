@@ -3,14 +3,19 @@ import { BSRealtyAvatar } from '@bsrealtyllc/design-system';
 import type { Profile } from '@/types';
 import { ACCESS_ROLE_LABELS } from '../utils';
 import type { MyProfileState } from '../hooks/useMyProfile';
+import { useAuth } from '@/contexts/AuthContext';
 
 export default function ProfileHeaderCard({ profile, me }: { profile: Profile; me: MyProfileState }) {
   const { photoRef, photoPreview, uploading, handlePhotoChange } = me;
+
+  const { user } = useAuth()
+
+  const isAdmin = user?.role === 'admin';
   return (
-    <div className="mb-9 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-(--soft-white-normal-hover) bg-(--soft-white-light) p-6 max-sm:p-4">
+    <div className="mb-9 flex flex-wrap items-center justify-between gap-4 rounded-lg bg-(--soft-white-light) p-6 max-sm:p-4">
       {/* Wraps on phones: "Member since" drops below the identity instead of crowding it. */}
-      <div className="flex min-w-0 flex-col items-center justify-center gap-1">
-        <div className="flex items-center gap-[10px]" style={{ flexWrap: 'wrap' }}>
+      <div className="flex min-w-0 flex-col items-center justify-center gap-2">
+        <div className="flex w-full items-center gap-[10px]" style={{ flexWrap: 'wrap' }}>
           {/* Avatar */}
           <div>
             <div className='relative inline-block'>
@@ -25,7 +30,7 @@ export default function ProfileHeaderCard({ profile, me }: { profile: Profile; m
                 title="Change photo"
                 aria-label="Change photo"
                 style={{
-                  position: 'absolute', bottom: 0, right: 0,
+                  position: 'absolute', bottom: 0, left: 0,
                   zIndex: 1,
                   padding: '2px',
                   width: '16px', height: '16px', borderRadius: '50%',
@@ -38,9 +43,9 @@ export default function ProfileHeaderCard({ profile, me }: { profile: Profile; m
                   <span
                     style={{
                       display: 'inline-block',
-                      width: '8px',
-                      height: '8px',
-                      backgroundColor: 'currentColor',
+                      width: '10px',
+                      height: '10px',
+                      backgroundColor: '#17212B',
                       WebkitMaskImage: 'url(/icons/edit-pencil-02.svg)',
                       maskImage: 'url(/icons/edit-pencil-02.svg)',
                       WebkitMaskRepeat: 'no-repeat',
@@ -67,10 +72,33 @@ export default function ProfileHeaderCard({ profile, me }: { profile: Profile; m
           </div>
         </div>
 
-        <div className='w-full pl-18'>
-          <span className="py-1 px-3 rounded-lg" style={{ background: '#DCF1E4', color: '#16A34A', fontWeight: 500, fontSize: '12px' }}>
-            {ACCESS_ROLE_LABELS[profile.role] ?? profile.role}
-          </span>
+        <div className='w-full pl-18  '>
+          <div className='flex gap-3 '>
+            <span className=" flex items-center gap-1 py-1 px-3 rounded-[20px]" style={{ background: 'var(--success-light-hover)', color: 'var(--success-normal)', fontWeight: 500, fontSize: '12px' }}>
+              <div className='bg-(--success-normal) h-1.5 w-1.5 rounded-full'></div>
+              {ACCESS_ROLE_LABELS[profile.role] ?? profile.role}
+            </span>
+            {!isAdmin &&
+              (
+                <>
+                  {/* divider */}
+                  {profile?.designation &&
+                    <div className='border border-[#DCDEDF]'></div>}
+
+                  <span className="flex items-center text-[14px] text-(--neutral-light-dark-active) font-medium leading-5">
+                    {profile?.designation}
+                  </span>
+
+                  {/* divider */}
+                  {profile?.department &&
+                    <div className='border border-[#DCDEDF]'></div>}
+
+                  <span className="flex items-center text-[14px] text-(--neutral-light-dark-active) font-medium leading-5">
+                    {profile?.department}
+                  </span>
+                </>
+              )}
+          </div>
         </div>
       </div>
 
@@ -79,7 +107,7 @@ export default function ProfileHeaderCard({ profile, me }: { profile: Profile; m
         {profile.start_date && (
           <div className='text-right max-sm:text-left' style={{ flexShrink: 0 }}>
             <div className="text-(--gray-normal-hover) text-[14px]">Member since</div>
-            <div style={{ fontWeight: 500, fontSize: 16, color: 'var(--neutral-normal)' }}>
+            <div style={{ fontWeight: 500, fontSize: 16, color: '#17212B' }}>
               {new Date(profile.start_date).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
             </div>
           </div>

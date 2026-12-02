@@ -5,6 +5,8 @@ import InputField from "@/components/ui/InputField/InputField"
 import { useEffect, useRef, useState } from "react"
 import { profileService } from "@/features/profile/api/profileService"
 import { BSRealtyDropdown } from "@bsrealtyllc/design-system"
+import MaskIcon from "@/components/ui/MaskIcon"
+import { showToast } from "@/lib/toast"
 
 const EmployeeBank = () => {
     const [loading, setLoading] = useState(true)
@@ -52,7 +54,8 @@ const EmployeeBank = () => {
     }, [isEditingBank]);
 
     // Save handler
-    const handleSaveBank = async () => {
+    const handleSaveBank = async (e: React.FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
         try {
             await profileService.updateProfile({
                 account_holder_name: bankInfo.accountHolder,
@@ -64,8 +67,10 @@ const EmployeeBank = () => {
             } as any);
 
             setIsEditingBank(false);
+            showToast("success", "Bank details updated successfully");
+
         } catch (err: any) {
-            alert(err.message || "Failed to update bank details");
+            showToast("error", err.message || "Failed to update bank details");
         }
     };
 
@@ -105,7 +110,7 @@ const EmployeeBank = () => {
     };
 
     return (
-        <div className="flex flex-col gap-4 mb-20">
+        <div className="flex flex-col gap-4 pb-4">
             {/* Bank Details */}
             <div className="flex flex-col gap-4 p-3">
                 <div className="flex justify-between items-center">
@@ -120,39 +125,27 @@ const EmployeeBank = () => {
 
                     {isEditingBank ? (
                         <div className="flex gap-2">
-                            {/* <Button
-                                type="button"
-                                className="text-(--blue-dark-normal)!"
-                                variant="text"
-                                size="xs"
-                                onClick={() => setIsEditingBank(false)}
-                            >
-                                Cancel
-                            </Button> */}
 
                             <Button
-                                type="button"
+                                type="submit"
                                 size="xs"
-                                onClick={handleSaveBank}
+                                form="bank-info-form"
                             >
                                 Save Changes
                             </Button>
                         </div>
                     ) : (
-                        <Button
-                            type="button"
-                            className="text-(--blue-dark-normal)!"
-                            variant="text"
-                            size="xs"
+                        <button
+                            className="text-[14px] text-(--blue-dark-normal) font-medium flex items-center gap-1 hover:text-(--blue-dark-hover)"
                             onClick={() => setIsEditingBank(true)}
-                            leftIcon={renderMaskIcon('/icons/edit-4.svg')}
                         >
+                            <MaskIcon src="/icons/edit-pencil.svg" size="14px" />
                             Edit
-                        </Button>
+                        </button>
                     )}
                 </div>
 
-                <div>
+                <form id="bank-info-form" onSubmit={handleSaveBank} className="overflow-visible">
                     {/* Account Holder Name */}
                     <div className="flex border-b border-(--neutral-light) justify-between py-3 gap-[6px] sm:items-center sm:gap-[16px] max-sm:flex-col">
                         <label htmlFor="acc-holder" className="text-[14px] font-medium text-(--gray-darker)">
@@ -226,14 +219,14 @@ const EmployeeBank = () => {
                     </div>
 
                     {/* Account Type */}
-                    <div className="flex border-b border-(--neutral-light) justify-between py-3 gap-[6px] sm:items-center sm:gap-[16px] max-sm:flex-col">
+                    <div className=" flex justify-between py-3 gap-[6px] sm:items-center sm:gap-[16px] max-sm:flex-col">
                         <label htmlFor="acc-type" className="text-[14px] font-medium text-(--gray-darker)">
                             Account Type
                         </label>
                         {isEditingBank ? (
                             <div className="max-sm:w-full">
                                 <BSRealtyDropdown
-                                    className="w-50! max-sm:w-full! [&_.bsr-dropdown\_input-wrapper]:h-9! [&_.bsr-dropdown\_input]:h-full!"
+                                    className="w-50! max-sm:w-full! [&_.bsr-dropdown\_input-wrapper]:border-none! [&_.bsr-dropdown\_input-wrapper]:h-9! [&_.bsr-dropdown\_input-wrapper]:p-0!  [&_.bsr-dropdown\_input]:h-full! [&_.bsr-dropdown\_input]:text-(--white-darker)! [&_.bsr-dropdown\_input]:text-end!"
                                     value={bankInfo.accountType}
                                     onChange={(val: string) => setBankInfo({ ...bankInfo, accountType: val })}
                                     options={[
@@ -247,9 +240,9 @@ const EmployeeBank = () => {
                             <p className="text-[14px] font-medium text-(--white-darker) capitalize">{bankInfo.accountType || '-'}</p>
                         )}
                     </div>
-                </div>
+                </form>
             </div>
-        </div>
+        </div >
     )
 }
 

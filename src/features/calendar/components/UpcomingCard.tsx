@@ -20,7 +20,7 @@ interface UpcomingItem {
     title: string;
 }
 
-/** "8:00 AM - 8:30 AM", plus " Google Meet" or the location when there is one. */
+/** "8:00 AM - 8:30 AM", plus a location or "Online" label when there is one. */
 function timeCaption(startIso: string, endIso: string, where?: string | null) {
     const time = `${format(new Date(startIso), 'h:mm a')} - ${format(new Date(endIso), 'h:mm a')}`;
     return where ? `${time} ${where}` : time;
@@ -41,7 +41,7 @@ export default function UpcomingCard({ meetings, events, holidays }: UpcomingCar
         ...meetings.map(meeting => ({
             key: `meeting-${meeting.id}`,
             start: new Date(meeting.start_datetime),
-            caption: timeCaption(meeting.start_datetime, meeting.end_datetime, meeting.meet_link ? 'Google Meet' : null),
+            caption: timeCaption(meeting.start_datetime, meeting.end_datetime, null),
             title: meeting.title,
         })),
         ...events.map(event => ({
@@ -50,7 +50,7 @@ export default function UpcomingCard({ meetings, events, holidays }: UpcomingCar
             caption: timeCaption(
                 event.start_datetime,
                 event.end_datetime,
-                event.event_type === 'online' ? (event.meet_link ? 'Google Meet' : null) : event.location
+                event.event_type === 'online' ? (event.meet_link ? 'Online' : null) : event.location
             ),
             title: event.title,
         })),

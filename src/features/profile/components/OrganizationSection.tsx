@@ -8,11 +8,13 @@ import { ACCESS_ROLE_LABELS, formatJoinDate } from '../utils';
 import type { CompanyInfoState } from '../hooks/useCompanyInfo';
 import type { TeamAccessState } from '../hooks/useTeamAccess';
 
+
 // Shared across roles — everyone can see company info, only admin can edit
 // it, and Team Access management stays admin-only.
 export default function OrganizationSection({ isAdmin, profile, company, team }: { isAdmin: boolean; profile: Profile | null; company: CompanyInfoState; team: TeamAccessState }) {
   const { companyInfo, setCompanyInfo, isCompanyNameEdit, setIsCompanyNameEdit, isCompanyEmailEdit, setIsCompanyEmailEdit, isCompanyWebEdit, setIsCompanyWebEdit } = company;
   const { teamAccessLoaded, teamAccessMembers, openMemberMenuId, setOpenMemberMenuId, viewMemberProfile, openEditRole } = team;
+
   return (
     <div className='flex flex-col w-full max-w-[929px] gap-11'>
       <div className='flex flex-col gap-7 w-full'>
@@ -29,7 +31,7 @@ export default function OrganizationSection({ isAdmin, profile, company, team }:
               id='company_name'
               type='text'
               placeholder='Enter your company name'
-              className='profile-text-field'
+              className='profile-text-field [&_.input-field\_\_container--disabled]:bg-(--soft-white-light-active)!'
               value={companyInfo.name}
               onChange={(e) => setCompanyInfo((prev) => ({ ...prev, name: e.target.value }))}
               disabled={!isAdmin || !isCompanyNameEdit}
@@ -46,7 +48,7 @@ export default function OrganizationSection({ isAdmin, profile, company, team }:
               id='company_email'
               type='email'
               placeholder='Enter your company email'
-              className='profile-text-field'
+              className='profile-text-field [&_.input-field\_\_container--disabled]:bg-(--soft-white-light-active)!'
               value={companyInfo.email}
               onChange={(e) => setCompanyInfo((prev) => ({ ...prev, email: e.target.value }))}
               disabled={!isAdmin || !isCompanyEmailEdit}
@@ -63,7 +65,7 @@ export default function OrganizationSection({ isAdmin, profile, company, team }:
               id='company_website'
               type='text'
               placeholder='Enter your company website'
-              className='profile-text-field'
+              className='profile-text-field [&_.input-field\_\_container--disabled]:bg-(--soft-white-light-active)!'
               value={companyInfo.website}
               onChange={(e) => setCompanyInfo((prev) => ({ ...prev, website: e.target.value }))}
               disabled={!isAdmin || !isCompanyWebEdit}
