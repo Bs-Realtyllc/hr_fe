@@ -29,6 +29,7 @@ describe('useOrgChart', () => {
     fetchMock.mockReset();
     vi.unstubAllGlobals();
     localStorage.clear();
+    sessionStorage.clear();
   });
 
   it('calls GET /org-chart with the stored bearer token and builds the tree', async () => {
@@ -61,14 +62,15 @@ describe('useOrgChart', () => {
   });
 
   it('clears the session and redirects to /login on 401 (expired token)', async () => {
-    const location = { href: '/org-chart' };
+    const location = { href: '/org-chart?focus=2', pathname: '/org-chart', search: '?focus=2' };
     vi.stubGlobal('location', location);
     fetchMock.mockResolvedValue(json({ error: 'Unauthorized' }, 401));
     const { result } = renderHook(() => useOrgChart(), { wrapper: wrapper() });
     await waitFor(() => expect(result.current.error).not.toBeNull());
     expect(localStorage.getItem('hr_token')).toBeNull();
     expect(localStorage.getItem('hr_user')).toBeNull();
-    expect(location.href).toBe('/login');
+    expect(location.href).toBe('/login?expired=1');
+    expect(sessionStorage.getItem('hr_return_to')).toBe('/org-chart?focus=2');
   });
 
   it('shows a connection message when the server is unreachable', async () => {

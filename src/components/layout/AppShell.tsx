@@ -3,6 +3,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { tracksAttendance } from '@/lib/permissions';
 import { useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
+import { rememberReturnPath, SESSION_EXPIRED_LOGIN_ROUTE } from '@/lib/auth';
 import Sidebar from '@/components/layout/Sidebar';
 import Clock from '@/components/layout/Clock';
 import ClockInPopup from '@/components/layout/ClockInPopup';
@@ -18,14 +19,18 @@ import { RxHamburgerMenu } from 'react-icons/rx';
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, loading } = useAuth();
+  const { user, loading, sessionExpired } = useAuth();
   const dispatch = useAppDispatch();
 
+  // Signed out on a page that needs a user: remember the page so signing in
+  // brings them back to it. Not after a deliberate logout, which clears
+  // `user` from the /logout page (outside this shell), so it never gets here.
   useEffect(() => {
     if (!loading && !user) {
-      router.replace('/login');
+      rememberReturnPath(window.location.pathname + window.location.search);
+      router.replace(sessionExpired ? SESSION_EXPIRED_LOGIN_ROUTE : '/login');
     }
-  }, [user, loading, router]);
+  }, [user, loading, sessionExpired, router]);
 
   // Route changes close the mobile drawer; harmless on desktop, where the
   // sidebar's layout doesn't depend on this flag at all.

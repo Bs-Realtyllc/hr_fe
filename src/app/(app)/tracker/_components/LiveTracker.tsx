@@ -1,9 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { io, Socket } from 'socket.io-client';
 import { api } from '@/lib/api';
-import { getToken } from '@/lib/auth';
+import { connectSocket } from '@/lib/socket';
 import { showToast } from '@/lib/toast';
 import { getPosition, geolocationErrorMessage } from '@/lib/geolocation';
 
@@ -119,10 +118,8 @@ export default function LiveTracker() {
   // missed, the regular poll still picks up the correct state straight
   // from GET /clock.
   useEffect(() => {
-    const token = getToken();
-    if (!token) return;
-    const wsUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:6002/api').replace(/\/api$/, '');
-    const socket: Socket = io(wsUrl, { path: '/ws/inbox', auth: { token }, transports: ['websocket'] });
+    const socket = connectSocket();
+    if (!socket) return;
     socket.on('tracker:idle-sync', (payload: { idlePromptStartedAt: string | null; idlePromptResponseSeconds: number | null }) => {
       setIdlePromptStartedAt(payload.idlePromptStartedAt);
       setIdlePromptResponseSeconds(payload.idlePromptResponseSeconds);

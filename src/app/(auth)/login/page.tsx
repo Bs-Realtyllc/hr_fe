@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, ApiError, errorMessage } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
@@ -51,6 +51,17 @@ export default function LoginPage() {
 
   const [errorType, setErrorType] = useState<'default' | 'org'>('default');
   const [loading, setLoading] = useState(false);
+  // Set by the redirect when a session runs out (/login?expired=1): skip the
+  // welcome screen and say why they're here. Read from window rather than
+  // useSearchParams so the page doesn't need a Suspense boundary.
+  const [sessionExpired, setSessionExpired] = useState(false);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('expired') === '1') {
+      setSessionExpired(true);
+      setShowLoginForm(true);
+    }
+  }, []);
 
   async function finishLogin(token: string, user: AuthUser) {
     login(token, user);
@@ -220,6 +231,14 @@ export default function LoginPage() {
                     <h1 className='text-[22px] lg:text-[24px] font-semibold lg:font-medium text-(--neutral-normal) '>Sign In</h1>
                     <p className='text-(--gray-dark-active) font-medium lg:font-normal text-[14px] lg:text-[16px]'>Sign in with your authorized company email to access the hiring portal.</p>
                   </div>
+                  {sessionExpired && !error && (
+                    <div
+                      role="status"
+                      className="rounded-[8px] border border-(--blue-sky-light-active) bg-(--blue-sky-light) px-[16px] py-[12px] text-left text-[14px] text-(--neutral-normal)"
+                    >
+                      Your session expired. Please sign in again to continue where you left off.
+                    </div>
+                  )}
                   <form className=" flex flex-col gap-6 justify-center items-center" onSubmit={handleSubmit}>
 
                     <div className="w-full flex flex-col gap-3">

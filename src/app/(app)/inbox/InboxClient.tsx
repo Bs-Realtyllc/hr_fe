@@ -5,10 +5,10 @@ import Link from 'next/link';
 import { employeesApi } from '@/lib/queries/employees';
 import { BACKEND_URL } from '@/config/env';
 import type { Role } from '@/types';
-import { io, Socket } from 'socket.io-client';
+import type { Socket } from 'socket.io-client';
 import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
-import { getToken } from '@/lib/auth';
+import { connectSocket } from '@/lib/socket';
 import { VoiceRoom } from './_components/VoiceRoom';
 import { CreateChannelModal } from './_components/CreateChannelModal';
 import { NewDmModal } from './_components/NewDmModal';
@@ -343,10 +343,9 @@ export default function InboxClient() {
 
   /* ─ Socket.IO ─ */
   useEffect(() => {
-    const token = getToken();
-    if (!token) return;
-    const wsUrl = BACKEND_URL;
-    const socket = io(wsUrl, { path: '/ws/inbox', auth: { token }, transports: ['websocket'] });
+    const connected = connectSocket();
+    if (!connected) return;
+    const socket = connected; // non-null for the nested functions below
     socketRef.current = socket;
 
     // Pong watchdog: if we send pings but never get a pong, the connection is a zombie.

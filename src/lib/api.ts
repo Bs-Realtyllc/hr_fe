@@ -1,4 +1,4 @@
-import { clearAuth, getToken } from '@/lib/auth';
+import { endExpiredSession, getToken } from '@/lib/auth';
 import { API_URL } from '@/config/env';
 
 /**
@@ -92,8 +92,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
 
   if (res.status === 401 && auth && token === undefined) {
-    clearAuth();
-    window.location.href = '/login';
+    endExpiredSession();
     throw new ApiError('Session expired', 401);
   }
 
