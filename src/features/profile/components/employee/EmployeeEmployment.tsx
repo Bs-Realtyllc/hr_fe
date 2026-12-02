@@ -7,6 +7,8 @@ import { profileService } from "@/features/profile/api/profileService"
 import type { Profile } from "@/types"
 import { BSRealtyDropdown } from "@bsrealtyllc/design-system"
 import { api } from "@/lib/api"
+import MaskIcon from "@/components/ui/MaskIcon"
+import { showToast } from "@/lib/toast"
 
 interface DDType {
   id: number;
@@ -98,10 +100,6 @@ const EmployeeEmployment = () => {
           workHours: (data as any).work_hours,
         });
 
-        console.log("Profile API response:", data);
-        console.log("Employee ID:", (data as any).employee_id);
-        console.log("Emp ID:", (data as any).emp_id);
-
         setOrgInfo({
           reportingManager: (data as any).manager_id || '',
           workLocation: (data as any).work_location || (data as any).location || '',
@@ -116,7 +114,8 @@ const EmployeeEmployment = () => {
   }, []);
 
   // Handlers for saving each section
-  const handleSaveEmployment = async () => {
+  const handleSaveEmployment = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
     try {
       await profileService.updateProfile({
         employee_id: employmentDetails.employmentId,
@@ -126,12 +125,14 @@ const EmployeeEmployment = () => {
       } as any);
 
       setIsEditingEmployment(false);
+      showToast("success", "Employment details updated successfully");
     } catch (err: any) {
-      alert(err.message || "Failed to update employment details");
+      showToast("error", err.message || "Failed to update employment details");
     }
   };
 
-  const handleSaveOrg = async () => {
+  const handleSaveOrg = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
     try {
       await profileService.updateProfile({
         manager_id: Number(orgInfo.reportingManager),
@@ -139,13 +140,12 @@ const EmployeeEmployment = () => {
       } as any);
 
       setIsEditingOrg(false);
+      showToast("success", "Organization details updated successfully");
+
     } catch (err: any) {
-      alert(err.message || "Failed to update organization details");
+      showToast("error", err.message || "Failed to update organization details");
     }
   };
-
-  if (loading) return <div className="p-4 text-gray-500">Loading employment data...</div>;
-  if (error) return <div className="p-4 text-red-500">Error: {error}</div>;
 
   // Reusable Icon Renderer
   const renderMaskIcon = (iconPath: string, size = '14px') => (
@@ -163,8 +163,11 @@ const EmployeeEmployment = () => {
     }} />
   );
 
+  const dropdownClass = '[&_.bsr-dropdown\_input-wrapper]:border-none! [&_.bsr-dropdown\_input-wrapper]:h-9! [&_.bsr-dropdown\_input-wrapper]:p-0!  [&_.bsr-dropdown\_input]:h-full! [&_.bsr-dropdown\_input]:text-(--white-darker)! [&_.bsr-dropdown\_input]:text-end!'
+
+
   return (
-    <div className="flex flex-col gap-4 mb-20">
+    <div className="flex flex-col gap-4 pb-4">
       {/* Employment Details */}
       <div className="flex flex-col gap-4 p-3">
         <div className="flex justify-between items-center">
@@ -179,7 +182,7 @@ const EmployeeEmployment = () => {
 
           {isEditingEmployment ? (
             <div className="flex gap-2">
-              <Button
+              {/* <Button
                 type="button"
                 className="text-(--blue-dark-normal)!"
                 variant="text"
@@ -187,29 +190,27 @@ const EmployeeEmployment = () => {
                 onClick={() => setIsEditingEmployment(false)}
               >
                 Cancel
-              </Button>
+              </Button> */}
               <Button
-                type="button"
+                type="submit"
                 size="xs"
-                onClick={handleSaveEmployment}
+                form="employment-info-form"
               >
                 Save Changes
               </Button>
             </div>
           ) : (
-            <Button
-              className="text-(--blue-dark-normal)!"
-              variant="text"
-              size="xs"
+            <button
+              className="text-[14px] text-(--blue-dark-normal) font-medium flex items-center gap-1 hover:text-(--blue-dark-hover)"
               onClick={() => setIsEditingEmployment(true)}
-              leftIcon={renderMaskIcon("/icons/edit-4.svg")}
             >
+              <MaskIcon src="/icons/edit-pencil.svg" size="14px" />
               Edit
-            </Button>
+            </button>
           )}
         </div>
 
-        <form onSubmit={handleSaveEmployment}>
+        <form id="employment-info-form" onSubmit={handleSaveEmployment}>
           {/* Employment ID */}
           <div className="flex border-b border-(--neutral-light) justify-between py-3 gap-[6px] sm:items-center sm:gap-[16px] max-sm:flex-col">
             <label
@@ -248,7 +249,7 @@ const EmployeeEmployment = () => {
             {isEditingEmployment ? (
               <div >
                 <BSRealtyDropdown
-                  className="w-50! max-sm:w-full! [&_.bsr-dropdown\_input-wrapper]:h-9! [&_.bsr-dropdown\_input]:h-full!"
+                  className="w-50! max-sm:w-full! [&_.bsr-dropdown\_input-wrapper]:border-none! [&_.bsr-dropdown\_input-wrapper]:h-9! [&_.bsr-dropdown\_input-wrapper]:p-0!  [&_.bsr-dropdown\_input]:h-full! [&_.bsr-dropdown\_input]:text-(--white-darker)! [&_.bsr-dropdown\_input]:text-end! "
                   options={designationOption}
                   placeholder="Select Job title"
                   value={String(employmentDetails.jobTitle)}
@@ -281,7 +282,7 @@ const EmployeeEmployment = () => {
             {isEditingEmployment ? (
               <div >
                 <BSRealtyDropdown
-                  className="w-50! max-sm:w-full! [&_.bsr-dropdown\_input-wrapper]:h-9! [&_.bsr-dropdown\_input]:h-full!"
+                  className="w-50! max-sm:w-full! [&_.bsr-dropdown\_input-wrapper]:border-none! [&_.bsr-dropdown\_input-wrapper]:h-9! [&_.bsr-dropdown\_input-wrapper]:p-0!  [&_.bsr-dropdown\_input]:h-full! [&_.bsr-dropdown\_input]:text-(--white-darker)! [&_.bsr-dropdown\_input]:text-end!"
                   options={departmentOption}
                   placeholder="Select Job title"
                   value={String(employmentDetails.department)}
@@ -312,12 +313,12 @@ const EmployeeEmployment = () => {
               Start Date
             </label>
             {isEditingEmployment ? (
-              <div className="w-50 max-sm:w-full">
-                <InputField
-                  className="h-9! text-end!"
+              <div className=" max-sm:w-full">
+                <input
+                  className="outline-none max-sm:w-full ring-0 focus:border-0 focus:outline-none focus:ring-0 active:border-0 hover:border-0 text-end text-[14px] font-medium text-(--white-darker) mr-0 w-31"
                   id="start-date"
                   type="date"
-                  disabled
+
                   value={employmentDetails.startDate}
                   onChange={(e) =>
                     setEmploymentDetails({
@@ -335,7 +336,7 @@ const EmployeeEmployment = () => {
           </div>
 
           {/* Employee Type */}
-          <div className="flex border-b border-(--neutral-light) justify-between py-3 gap-[6px] sm:items-center sm:gap-[16px] max-sm:flex-col">
+          <div className="flex justify-between py-3 gap-[6px] sm:items-center sm:gap-[16px] max-sm:flex-col">
             <label
               htmlFor="emp-type"
               className="text-[14px] font-medium text-(--gray-darker)"
@@ -374,26 +375,25 @@ const EmployeeEmployment = () => {
 
           {isEditingOrg ? (
             <Button
-              type="button"
+              type="submit"
               size="xs"
-              onClick={handleSaveOrg}
+              form="organization-info-form"
             >
               Save Changes
             </Button>
           ) : (
-            <Button
-              className="text-(--blue-dark-normal)!"
-              variant="text"
-              size="xs"
+            <button
+              className="text-[14px] text-(--blue-dark-normal) font-medium flex items-center gap-1 hover:text-(--blue-dark-hover)"
               onClick={() => setIsEditingOrg(true)}
-              leftIcon={renderMaskIcon("/icons/edit-4.svg")}
             >
+              <MaskIcon src="/icons/edit-pencil.svg" size="14px" />
               Edit
-            </Button>
+            </button>
+
           )}
         </div>
 
-        <form onSubmit={handleSaveOrg}>
+        <form id="organization-info-form" onSubmit={handleSaveOrg}>
           {/* Reporting Manager */}
           <div className="flex border-b border-(--neutral-light) justify-between py-3 gap-[6px] sm:items-center sm:gap-[16px] max-sm:flex-col">
             <label
@@ -405,7 +405,7 @@ const EmployeeEmployment = () => {
             {isEditingOrg ? (
               <div >
                 <BSRealtyDropdown
-                  className="w-50! max-sm:w-full! [&_.bsr-dropdown\_input-wrapper]:h-9! [&_.bsr-dropdown\_input]:h-full!"
+                  className="w-50! max-sm:w-full! [&_.bsr-dropdown\_input-wrapper]:border-none! [&_.bsr-dropdown\_input-wrapper]:h-9! [&_.bsr-dropdown\_input-wrapper]:p-0!  [&_.bsr-dropdown\_input]:h-full! [&_.bsr-dropdown\_input]:text-(--white-darker)! [&_.bsr-dropdown\_input]:text-end!"
                   options={employeesOption}
                   placeholder="Select a manager"
                   value={String(orgInfo.reportingManager)}
@@ -425,7 +425,7 @@ const EmployeeEmployment = () => {
           </div>
 
           {/* Work Location */}
-          <div className="flex border-b border-(--neutral-light) justify-between py-3 gap-[6px] sm:items-center sm:gap-[16px] max-sm:flex-col">
+          <div className="flex justify-between py-3 gap-[6px] sm:items-center sm:gap-[16px] max-sm:flex-col">
             <label
               htmlFor="work-location"
               className="text-[14px] font-medium text-(--gray-darker)"
@@ -436,7 +436,7 @@ const EmployeeEmployment = () => {
             {isEditingOrg ? (
               <div>
                 <BSRealtyDropdown
-                  className="w-50! max-sm:w-full! [&_.bsr-dropdown\_input-wrapper]:h-9! [&_.bsr-dropdown\_input]:h-full!"
+                  className="w-50! max-sm:w-full! [&_.bsr-dropdown\_input-wrapper]:border-none! [&_.bsr-dropdown\_input-wrapper]:h-9! [&_.bsr-dropdown\_input-wrapper]:p-0!  [&_.bsr-dropdown\_input]:h-full! [&_.bsr-dropdown\_input]:text-(--white-darker)! [&_.bsr-dropdown\_input]:text-end!"
                   options={[{ value: "onsite", label: "Onsite" }, { value: "remote", label: "Remote" }, { value: "hybrid", label: "Hybrid" }]}
                   placeholder="Select a work location"
                   value={orgInfo.workLocation}
@@ -446,7 +446,7 @@ const EmployeeEmployment = () => {
                 />
               </div>
             ) : (
-              <p className="text-[14px] font-medium text-(--white-darker)">
+              <p className="text-[14px] capitalize font-medium text-(--white-darker)">
                 {orgInfo.workLocation || "-"}
               </p>
             )}

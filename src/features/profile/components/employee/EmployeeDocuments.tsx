@@ -5,6 +5,7 @@ import { useState, useEffect } from 'react';
 import Button from '@/components/ui/Button/Button';
 import FileUpload from '@/components/ui/FileUpload/FileUpload';
 import { profileService, type DocsType } from '@/features/profile/api/profileService';
+import MaskIcon from '@/components/ui/MaskIcon';
 
 
 /* ---------- Document Configuration ---------- */
@@ -24,14 +25,14 @@ type DocField = {
     label: string;
     required: boolean;
     optional?: boolean;
-    multiple?: boolean; // up to MAX_FILES files
+    multiple?: boolean;
 };
 
 type DocumentSection = {
     title: string;
     icon: string;
-    endpoint: string; // PATCH endpoint that saves this section's files
-    imagesOnly: boolean; // ID and PAN accept images only
+    endpoint: string;
+    imagesOnly: boolean;
     actionLabel: string;
     documents: DocField[];
 };
@@ -48,7 +49,7 @@ const DOCUMENT_SECTIONS: DocumentSection[] = [
         title: 'Personal Documents',
         icon: '/icons/user.svg',
         endpoint: '/profile/docs/id',
-        imagesOnly: true,
+        imagesOnly: false,
         actionLabel: 'Save Changes',
         documents: [
             { key: 'idFront', label: 'Citizenship/National ID - Front', required: true },
@@ -59,7 +60,7 @@ const DOCUMENT_SECTIONS: DocumentSection[] = [
         title: 'Tax Documents',
         icon: '/icons/file-02.svg',
         endpoint: '/profile/docs/pan',
-        imagesOnly: true,
+        imagesOnly: false,
         actionLabel: 'Save Change',
         documents: [
             { key: 'panFront', label: 'PAN Card - Front', required: true },
@@ -363,17 +364,17 @@ const EmployeeDocuments = () => {
     /* ---------- UI ---------- */
 
     return (
-        <div className="flex flex-col gap-4 pb-6">
+        <div className="flex flex-col gap-4 pb-6 ">
             {DOCUMENT_SECTIONS.map((section) => {
                 const isEditing = !!editingSection[section.title];
 
                 return (
                     <section
                         key={section.title}
-                        className="flex flex-col max-w-[776px] gap-4"
+                        className="flex flex-col py-3 max-w-[776px] gap-4"
                     >
                         {/* Section Header */}
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between ">
                             <div className="flex items-center gap-2">
                                 <div className="flex h-7 w-7 items-center justify-center rounded-full bg-(--blue-sky-light) text-(--blue-salt)">
                                     <span
@@ -388,16 +389,14 @@ const EmployeeDocuments = () => {
                             </div>
 
                             <div className='flex items-center gap-2 justify-center'>
-
-                                <Button
-                                    className="text-(--blue-dark-normal)!"
-                                    variant="text"
-                                    size="xs"
+                                <button
+                                    className="text-[14px] text-(--blue-dark-normal) font-medium flex items-center gap-1 hover:text-(--blue-dark-hover)"
                                     onClick={() => toggleEditSection(section)}
-                                    leftIcon={renderMaskIcon('/icons/edit-4.svg')}
                                 >
+                                    <MaskIcon src="/icons/edit-pencil.svg" size="14px" />
                                     {isEditing ? 'Cancel' : 'Edit'}
-                                </Button>
+                                </button>
+
                                 {isEditing && (
                                     <div className="flex justify-end gap-2">
                                         <Button
@@ -413,7 +412,7 @@ const EmployeeDocuments = () => {
                         </div>
 
                         {/* Document Uploads or View Display */}
-                        <div className="flex flex-wrap justify-between gap-5 ">
+                        <div className=" flex flex-wrap justify-between gap-5">
                             {section.documents.map(
                                 ({
                                     key,
@@ -458,14 +457,14 @@ const EmployeeDocuments = () => {
                                     return (
                                         <div
                                             key={key}
-                                            className="w-[378px]"
+                                            className="w-[378px] "
                                         >
                                             {showUploadBox ? (
                                                 <FileUpload
                                                     name={key}
                                                     label={labelNode}
                                                     required={required}
-                                                    maxSizeMB={5}
+                                                    maxSizeMB={10}
                                                     allowedExtensions={
                                                         section.imagesOnly
                                                             ? IMAGE_EXTENSIONS
@@ -482,7 +481,7 @@ const EmployeeDocuments = () => {
                                                             ? displayFiles
                                                             : displayFiles[0] ?? null
                                                     }
-                                                    disabled={!isEditing}
+                                                    // disabled={!isEditing}
                                                     onChange={(value) => {
                                                         const files = !value
                                                             ? []

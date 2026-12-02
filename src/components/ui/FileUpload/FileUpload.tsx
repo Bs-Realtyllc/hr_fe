@@ -60,9 +60,9 @@ const SmallUploadIcon = () => (
 
 const ImageFileIcon = () => (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <rect x="3" y="3" width="18" height="18" rx="3" stroke="#D92D20" strokeWidth="2" />
-        <circle cx="9" cy="9" r="1.8" fill="#D92D20" />
-        <path d="M21 15l-5-5-9 9" stroke="#D92D20" strokeWidth="2" strokeLinejoin="round" />
+        <rect x="3" y="3" width="18" height="18" rx="3" stroke="#A51D1D" strokeWidth="2" />
+        <circle cx="9" cy="9" r="1.8" fill="#A51D1D" />
+        <path d="M21 15l-5-5-9 9" stroke="#A51D1D" strokeWidth="2" strokeLinejoin="round" />
     </svg>
 )
 
@@ -128,12 +128,12 @@ const FileItemPreview = ({
     }, [fileItem, isImage])
 
     return (
-        <div className="flex flex-col gap-2 pb-1 border-b border-gray-200 last:border-b-0">
+        <div className="flex flex-col gap-2">
             {/* Header: icon + file name + 3-dot menu */}
             <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex items-center gap-1 min-w-0">
                     {isImage ? <ImageFileIcon /> : isPdf ? <PdfIcon /> : <DocFileIcon />}
-                    <span className="text-[13px] font-medium text-(--gray-dark-active) truncate" title={fileItem.name}>
+                    <span className="text-[12px] font-medium text-(--gray-dark-active) truncate leading-4" title={fileItem.name}>
                         {fileItem.name}
                     </span>
                 </div>
@@ -157,7 +157,7 @@ const FileItemPreview = ({
                     {menuOpenIndex === idx && (
                         <div
                             role="menu"
-                            className="absolute right-0 top-8 z-30 w-32 py-1 bg-white rounded-lg border border-(--blue-salt-light-hover) shadow-lg"
+                            className=" absolute right-0 top-8 z-30 w-32 py-1 bg-white rounded-lg border border-(--blue-salt-light-hover) shadow-lg"
                         >
                             <button
                                 type="button"
@@ -181,13 +181,13 @@ const FileItemPreview = ({
             </div>
 
             {/* Preview */}
-            <div className="h-[180px] w-full rounded-lg overflow-hidden bg-white">
+            <div className="h-[200px] w-full overflow-hidden bg-white">
                 {isImage ? (
                     previewUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={previewUrl} alt={fileItem.name} className="w-full h-full object-cover object-top" />
                     ) : (
-                        <div className="flex h-full items-center justify-center text-sm text-gray-500">
+                        <div className="flex h-full items-center justify-center text-sm text-(--gray-normal)">
                             Loading image preview...
                         </div>
                     )
@@ -338,7 +338,7 @@ const FileUpload = ({
     const hiddenCount = files.length - 1
 
     return (
-        <div className="flex flex-col gap-2 w-full max-w-[400px]">
+        <div className="flex flex-col gap-2 w-full max-w-[378px]">
             {label && (
                 <label htmlFor={inputId} className="text-[14px] font-medium text-(--gray-dark-active)">
                     {label}
@@ -370,7 +370,7 @@ const FileUpload = ({
                     onDragOver={handleDragOver}
                     onDragLeave={handleDragLeave}
                     onDrop={handleDrop}
-                    className={`flex flex-col justify-center items-center h-[224px] w-full rounded-xl gap-[10px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-(--blue-salt-dark-active)/40
+                    className={`flex flex-col justify-center items-center h-[256px] w-full rounded-xl gap-[10px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-(--blue-salt-dark-active)/40
     ${isDragging ? "bg-(--blue-sky-light)/60" : ""}
     ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
                     style={{ backgroundImage: dashedBorder(shownError ? "#b01e1e" : "#bfbfbf") }}
@@ -401,11 +401,11 @@ const FileUpload = ({
                     onDragOver={handleDragOver}
                     onDragLeave={handleDragLeave}
                     onDrop={handleDrop}
-                    className={`relative flex flex-col w-full h-[236px] rounded-xl bg-(--soft-white-normal) p-3 border transition-colors overflow-hidden
+                    className={` relative flex flex-col w-full h-[256px] rounded-xl bg-(--soft-white-normal) p-3  overflow-hidden
                         ${isDragging ? "border-dashed border-(--soft-white-normal)" : "border-transparent"}`}
                 >
                     {/* Displayed File Preview Area with internal scroll enabled ONLY when viewing all */}
-                    <div className={`flex flex-col gap-3 pr-1 ${showAllFiles ? 'overflow-y-auto h-[170px]' : ''}`}>
+                    <div className={`flex flex-col gap-2 pr-1 ${showAllFiles ? 'overflow-y-auto h-[170px]' : ''}`}>
                         {displayedFiles.map((fileItem, idx) => (
                             <FileItemPreview
                                 key={idx}
