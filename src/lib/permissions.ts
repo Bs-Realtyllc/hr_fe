@@ -67,7 +67,8 @@ export const ROUTE_ROLES: Record<string, readonly Role[]> = {
   '/culture': ALL_ROLES,
   '/inbox': ALL_ROLES,
   // Reports
-  '/reports': ['admin', 'lead', 'employee'],
+  '/reports': ['admin', 'lead'],
+  '/monthly-submissions': ['admin', 'lead', 'employee'],
   '/weekly-reports': ['admin', 'lead', 'employee'],
   '/leave-report': ['admin'],
   '/financial-report': ['admin'],

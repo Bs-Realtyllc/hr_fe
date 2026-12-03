@@ -125,7 +125,8 @@ const allNav: { section: string; items: NavItem[] }[] = [
   {
     section: 'Reports',
     items: [
-      { href: '/reports', label: 'Monthly Reports', icon: 'chart-down.svg', roles: ['admin', 'lead'] as Role[] },
+      { href: '/reports', label: 'Reports Hub', icon: 'bar-chart-2.svg', roles: ['admin', 'lead'] as Role[] },
+      { href: '/monthly-submissions', label: 'Monthly Submissions', icon: 'chart-down.svg', roles: ['admin', 'lead'] as Role[] },
       { href: '/weekly-reports', label: 'Weekly Reports', icon: 'chart-up.svg', roles: ['admin', 'lead'] as Role[] },
       { href: '/leave-report', label: 'Leave Report', icon: 'clipboard.svg', roles: ['admin'] as Role[] },
       { href: '/financial-report', label: 'Financial Report', icon: 'pie-chart-01.svg', roles: ['admin'] as Role[] },
