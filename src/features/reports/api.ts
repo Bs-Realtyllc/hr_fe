@@ -208,3 +208,116 @@ export function useSalarySheet(year: number, month: number, departmentId: number
       api.get<SalarySheetReport>(`/analytics/salary-sheet${qs({ year, month, departmentId, employmentType })}`, { signal }),
   });
 }
+
+// ── People reports ──
+interface Person { employeeId: number; employeeName: string; department: string | null; designation: string | null }
+interface DataGaps { missingStartDate: number; missingExitDate: number }
+
+export interface DepartmentBreakdownReport {
+  from: string;
+  asOf: string;
+  rows: { department: string; headcount: number; joined: number; left: number; net: number }[];
+  dataGaps: DataGaps;
+}
+
+export function useDepartmentBreakdown(months: number) {
+  return useQuery({
+    queryKey: ['reports', 'department-breakdown', months] as const,
+    queryFn: ({ signal }) => api.get<DepartmentBreakdownReport>(`/analytics/department-breakdown${qs({ months })}`, { signal }),
+  });
+}
+
+export interface TenureRow extends Person { startDate: string | null; years: number | null; band: string }
+export interface TenureReport {
+  asOf: string;
+  bands: { key: string; label: string; count: number }[];
+  averageYears: number | null;
+  rows: TenureRow[];
+}
+
+export function useTenure(departmentId: number | null) {
+  return useQuery({
+    queryKey: ['reports', 'tenure', departmentId] as const,
+    queryFn: ({ signal }) => api.get<TenureReport>(`/analytics/tenure${qs({ departmentId })}`, { signal }),
+  });
+}
+
+export interface HireRow extends Person { date: string }
+export interface ExitRow extends Person { date: string; exitType: string | null }
+export interface HiresExitsReport {
+  from: string;
+  asOf: string;
+  trend: { month: string; hires: number; exits: number; net: number }[];
+  hires: HireRow[];
+  exits: ExitRow[];
+  dataGaps: DataGaps;
+}
+
+export function useHiresExits(months: number, departmentId: number | null) {
+  return useQuery({
+    queryKey: ['reports', 'hires-exits', months, departmentId] as const,
+    queryFn: ({ signal }) => api.get<HiresExitsReport>(`/analytics/hires-exits${qs({ months, departmentId })}`, { signal }),
+  });
+}
+
+export interface SalaryDistributionReport {
+  bins: { from: number; to: number; count: number }[];
+  stats: { count: number; median: number | null; average: number | null; min: number | null; max: number | null };
+  missingSalary: number;
+}
+
+export function useSalaryDistribution(departmentId: number | null) {
+  return useQuery({
+    queryKey: ['reports', 'salary-distribution', departmentId] as const,
+    queryFn: ({ signal }) => api.get<SalaryDistributionReport>(`/analytics/salary-distribution${qs({ departmentId })}`, { signal }),
+  });
+}
+
+// ── Performance reports ──
+export type ReviewStatus = 'draft' | 'submitted' | 'acknowledged';
+
+export interface AppraisalRow extends Person {
+  reviewId: number;
+  reviewerName: string | null;
+  period: string;
+  overallRating: number | null;
+  categoryRatings: Record<string, number>;
+  status: ReviewStatus;
+  submittedAt: string | null;
+}
+
+export interface AppraisalResultsReport {
+  periods: string[];
+  categories: string[];
+  averageRating: number | null;
+  rows: AppraisalRow[];
+}
+
+export function useAppraisalResults(period: string | null, includeDrafts: boolean, departmentId: number | null) {
+  return useQuery({
+    queryKey: ['reports', 'appraisal-results', period, includeDrafts, departmentId] as const,
+    queryFn: ({ signal }) => api.get<AppraisalResultsReport>(
+      `/analytics/appraisal-results${qs({ period, includeDrafts: includeDrafts ? 'true' : null, departmentId })}`,
+      { signal },
+    ),
+  });
+}
+
+export type GoalCategory = 'individual' | 'team' | 'company';
+
+export interface GoalStatusPeriod {
+  period: string;
+  total: number;
+  achieved: number;
+  inProgress: number;
+  atRisk: number;
+  missed: number;
+  achievedPct: number | null;
+}
+
+export function useGoalStatus(category: GoalCategory | null, departmentId: number | null) {
+  return useQuery({
+    queryKey: ['reports', 'goal-status', category, departmentId] as const,
+    queryFn: ({ signal }) => api.get<{ periods: GoalStatusPeriod[] }>(`/analytics/goal-status${qs({ category, departmentId })}`, { signal }),
+  });
+}

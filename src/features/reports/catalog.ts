@@ -118,34 +118,40 @@ export const REPORTS: ReportDef[] = [
   {
     id: 'department-breakdown', topic: 'people', name: 'Department Breakdown',
     description: 'Employees per department with joins and exits per period.',
-    keywords: ['team', 'department'], roles: PRIVILEGED, status: 'planned',
+    keywords: ['team', 'department'], roles: PRIVILEGED,
+    status: 'ready', href: '/reports/people/department-breakdown',
   },
   {
     id: 'tenure', topic: 'people', name: 'Tenure Analysis',
     description: 'How long people have been here: under 1 year, 1–2, 2–5 and 5+ years.',
-    keywords: ['seniority', 'years'], roles: PRIVILEGED, status: 'planned',
+    keywords: ['seniority', 'years'], roles: PRIVILEGED,
+    status: 'ready', href: '/reports/people/tenure',
   },
   {
     id: 'hires-exits', topic: 'people', name: 'New Hires & Exits',
     description: 'Monthly hires and exits with the net headcount change.',
-    keywords: ['joiners', 'leavers', 'turnover', 'attrition'], roles: PRIVILEGED, status: 'planned',
+    keywords: ['joiners', 'leavers', 'turnover', 'attrition'], roles: PRIVILEGED,
+    status: 'ready', href: '/reports/people/hires-exits',
   },
   {
     id: 'salary-distribution', topic: 'people', name: 'Salary Distribution',
     description: 'Spread of salary ranges across the company.',
-    keywords: ['pay bands', 'histogram'], roles: ADMIN, status: 'planned',
+    keywords: ['pay bands', 'histogram'], roles: ADMIN,
+    status: 'ready', href: '/reports/people/salary-distribution',
   },
 
   // ── Performance ──
   {
     id: 'appraisal-results', topic: 'performance', name: 'Appraisal Results',
     description: 'All submitted reviews with period, overall rating, category scores and status.',
-    keywords: ['review', 'rating'], roles: PRIVILEGED, status: 'planned',
+    keywords: ['review', 'rating'], roles: PRIVILEGED,
+    status: 'ready', href: '/reports/performance/appraisal-results',
   },
   {
     id: 'goal-status', topic: 'performance', name: 'Goal Status',
     description: 'Share of goals achieved, in progress and missed.',
-    keywords: ['okr', 'objectives'], roles: PRIVILEGED, status: 'planned',
+    keywords: ['okr', 'objectives'], roles: PRIVILEGED,
+    status: 'ready', href: '/reports/performance/goal-status',
   },
   {
     id: '360-summary', topic: 'performance', name: '360 Summary',
