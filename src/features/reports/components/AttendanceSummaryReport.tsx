@@ -6,17 +6,15 @@ import { exportXlsx, formatCell, type ReportColumn } from '../table';
 import ReportShell from './ReportShell';
 import ReportTable from './ReportTable';
 import DepartmentFilter from './DepartmentFilter';
-import MonthFilter, { currentMonth, monthLabel } from './MonthFilter';
-
-function fmtDate(d: string): string {
-  return new Date(`${d}T00:00:00`).toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
-}
+import DateRangeFilter from './DateRangeFilter';
+import { defaultRange, rangeError, rangeLabel } from '../dateRange';
 
 export default function AttendanceSummaryReport() {
-  const [period, setPeriod] = useState(currentMonth);
+  const [range, setRange] = useState(() => defaultRange('this-month'));
   const [departmentId, setDepartmentId] = useState<number | null>(null);
   const [onlyFlagged, setOnlyFlagged] = useState(false);
-  const { data, isLoading, error } = useAttendanceSummary(period.year, period.month, departmentId);
+  const validRange = rangeError(range) === null;
+  const { data, isLoading, error } = useAttendanceSummary(range.from, range.to, departmentId, validRange);
 
   const threshold = data?.thresholdPct ?? 85;
   const lateTracking = data?.lateTracking ?? true;
@@ -64,7 +62,7 @@ export default function AttendanceSummaryReport() {
       reportId="attendance-summary"
       filters={(
         <>
-          <MonthFilter value={period} onChange={setPeriod} />
+          <DateRangeFilter value={range} onChange={setRange} />
           <DepartmentFilter value={departmentId} onChange={setDepartmentId} />
           <label className="report-check">
             <input type="checkbox" checked={onlyFlagged} onChange={e => setOnlyFlagged(e.target.checked)} />
@@ -73,8 +71,8 @@ export default function AttendanceSummaryReport() {
         </>
       )}
       onExport={() => exportXlsx(
-        `attendance_${period.year}_${String(period.month).padStart(2, '0')}`,
-        `Attendance ${monthLabel(period)}`,
+        `attendance_${range.from}_to_${range.to}`,
+        'Attendance',
         rows,
         [...columns, { key: 'designation', header: 'Designation', value: r => r.designation }],
       )}
@@ -99,7 +97,7 @@ export default function AttendanceSummaryReport() {
             <div className="stat-card">
               <div className="stat-card-label">Period</div>
               <div className="stat-card-value report-stat-text">
-                {hasPeriod ? `${fmtDate(data.from)} – ${fmtDate(data.to)}` : 'Not started'}
+                {hasPeriod ? rangeLabel({ from: data.from, to: data.to }) : 'Not started'}
               </div>
               <div className="stat-card-sub">
                 Sun–Fri{data.holidays ? `, ${data.holidays} holiday${data.holidays === 1 ? '' : 's'} excluded` : ''}
@@ -109,8 +107,9 @@ export default function AttendanceSummaryReport() {
 
           <div className="card report-notice">
             <p>
-              Working days are Sunday–Friday, minus public holidays and approved leave. The current month is
-              counted through yesterday. Admins don&apos;t clock in, so they aren&apos;t listed.
+              Working days are Sunday–Friday, minus public holidays and approved leave. Today and later aren&apos;t
+              counted yet{data.to < data.requestedTo && hasPeriod ? `, so this range is counted through ${rangeLabel({ from: data.to, to: data.to })}` : ''}.
+              Admins don&apos;t clock in, so they aren&apos;t listed.
             </p>
             {!lateTracking && (
               <p>Company work hours aren&apos;t set, so nobody is marked late. An admin can set them in company settings.</p>
@@ -124,7 +123,7 @@ export default function AttendanceSummaryReport() {
         columns={columns}
         rowKey={r => r.employeeId}
         loading={isLoading}
-        error={error ? errorMessage(error, 'Could not load the attendance summary.') : null}
+        error={!validRange ? rangeError(range) : error ? errorMessage(error, 'Could not load the attendance summary.') : null}
         emptyText={onlyFlagged ? `Nobody is below ${threshold}% for these filters.` : 'No employees match these filters.'}
         initialSort={{ key: 'pct', dir: 'asc' }}
       />

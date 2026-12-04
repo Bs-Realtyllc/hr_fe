@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { errorMessage } from '@/lib/api';
 import { useSalarySheet, type EmploymentType, type SalarySheetRow } from '../api';
-import { columnTotals, exportXlsx, formatCell, type ReportColumn } from '../table';
+import { columnTotals, exportPdf, exportXlsx, formatCell, type ReportColumn } from '../table';
 import ReportShell from './ReportShell';
 import ReportTable from './ReportTable';
 import DepartmentFilter from './DepartmentFilter';
@@ -41,10 +41,17 @@ export default function SalarySheetReport() {
   const [period, setPeriod] = useState(currentMonth);
   const [departmentId, setDepartmentId] = useState<number | null>(null);
   const [employmentType, setEmploymentType] = useState<EmploymentType | null>(null);
+  const [search, setSearch] = useState('');
   const { data, isLoading, error } = useSalarySheet(period.year, period.month, departmentId, employmentType);
 
-  const rows = useMemo(() => data?.rows ?? [], [data]);
+  // The name search narrows the table, the stat cards, the totals and both exports alike.
+  const rows = useMemo(() => {
+    const all = data?.rows ?? [];
+    const q = search.trim().toLowerCase();
+    return q ? all.filter(r => r.employeeName.toLowerCase().includes(q)) : all;
+  }, [data, search]);
   const totals = useMemo(() => columnTotals(rows, columns), [rows]);
+  const fileName = `salary_sheet_${period.year}_${String(period.month).padStart(2, '0')}`;
 
   return (
     <ReportShell
@@ -63,13 +70,23 @@ export default function SalarySheetReport() {
             <option value="staff">Staff</option>
             <option value="intern">Interns</option>
           </select>
+          <input
+            type="search"
+            className="form-input report-search"
+            aria-label="Search employee"
+            placeholder="Search employee"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+          />
         </>
       )}
-      onExport={() => exportXlsx(
-        `salary_sheet_${period.year}_${String(period.month).padStart(2, '0')}`,
-        `Salary ${monthLabel(period)}`,
+      onExport={() => exportXlsx(fileName, `Salary ${monthLabel(period)}`, rows, exportColumns)}
+      onExportPdf={() => exportPdf(
+        `Salary Sheet — ${monthLabel(period)}`,
+        `${rows.length} employee${rows.length === 1 ? '' : 's'} · live figures, generated ${new Date().toLocaleDateString()}`,
         rows,
         exportColumns,
+        { totals: true, landscape: true },
       )}
       exportDisabled={!rows.length}
       summary={data && (
@@ -108,7 +125,7 @@ export default function SalarySheetReport() {
         rowKey={r => r.employeeId}
         loading={isLoading}
         error={error ? errorMessage(error, 'Could not load the salary sheet.') : null}
-        emptyText="No employees match these filters."
+        emptyText={search.trim() ? `No employee matches "${search.trim()}".` : 'No employees match these filters.'}
         showTotals
         initialSort={{ key: 'name', dir: 'asc' }}
       />

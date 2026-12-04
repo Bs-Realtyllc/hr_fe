@@ -93,21 +93,99 @@ export interface AttendanceSummaryRow {
 
 export interface AttendanceSummaryReport {
   from: string;
+  /** Last day counted — yesterday when the range reaches today or later. */
   to: string;
+  /** End of the range asked for. */
+  requestedTo: string;
   thresholdPct: number;
   lateTracking: boolean;
   holidays: number;
   rows: AttendanceSummaryRow[];
 }
 
-export function useAttendanceSummary(year: number, month: number, departmentId: number | null) {
+export function useAttendanceSummary(from: string, to: string, departmentId: number | null, enabled = true) {
   return useQuery({
-    queryKey: ['reports', 'attendance-summary', year, month, departmentId] as const,
+    queryKey: ['reports', 'attendance-summary', from, to, departmentId] as const,
     queryFn: ({ signal }) =>
       api.get<AttendanceSummaryReport>(
-        `/analytics/attendance-summary${qs({ year, month, departmentId })}`,
+        `/analytics/attendance-summary${qs({ from, to, departmentId })}`,
         { signal },
       ),
+    enabled,
+  });
+}
+
+// ── Overtime & Caps ──
+export interface OvertimeRow {
+  employeeId: number;
+  employeeName: string;
+  department: string | null;
+  designation: string | null;
+  /** Approved hours that count toward the cap. */
+  hours: number;
+  pendingHours: number;
+  /** Approved 'planned' hours not reconciled against clocked time yet. */
+  awaitingHours: number;
+  overCapBy: number;
+  exceeded: boolean;
+}
+
+export interface OvertimeReport {
+  from: string;
+  to: string;
+  capHours: number;
+  rows: OvertimeRow[];
+}
+
+export function useOvertime(year: number, month: number, departmentId: number | null) {
+  return useQuery({
+    queryKey: ['reports', 'overtime', year, month, departmentId] as const,
+    queryFn: ({ signal }) =>
+      api.get<OvertimeReport>(`/analytics/overtime${qs({ year, month, departmentId })}`, { signal }),
+  });
+}
+
+// ── Tax Summary ──
+export interface TaxSummaryRow {
+  employeeId: number;
+  employeeName: string;
+  designation: string | null;
+  department: string | null;
+  /** Null when no PAN is on file. */
+  panNo: string | null;
+  monthlyGross: number;
+  annualisedGross: number;
+  monthlyTds: number;
+  estimatedAnnualTds: number;
+  /** 'profile' = stored on the tax profile for this month; 'estimate' = bracket estimate. */
+  taxSource: 'profile' | 'estimate';
+}
+
+/** A Nepali (Bikram Sambat) date; month is 1–12 with Baisakh = 1. */
+export interface BsDate { year: number; month: number; day: number; monthName: string; label: string }
+
+export interface TaxSummaryReport {
+  year: number;
+  month: number;
+  /** The AD month expressed in Nepali dates. */
+  periodBs: { from: BsDate; to: BsDate };
+  etds: {
+    /** Last day of the AD month (YYYY-MM-DD), when salary and its TDS are paid. */
+    payDate: string;
+    payDateBs: BsDate;
+    /** YYYY-MM-DD */
+    dueDate: string;
+    dueDateBs: BsDate;
+    dueDay: number;
+  };
+  rows: TaxSummaryRow[];
+}
+
+export function useTaxSummary(year: number, month: number, departmentId: number | null) {
+  return useQuery({
+    queryKey: ['reports', 'tax-summary', year, month, departmentId] as const,
+    queryFn: ({ signal }) =>
+      api.get<TaxSummaryReport>(`/analytics/tax-summary${qs({ year, month, departmentId })}`, { signal }),
   });
 }
 
@@ -215,15 +293,20 @@ interface DataGaps { missingStartDate: number; missingExitDate: number }
 
 export interface DepartmentBreakdownReport {
   from: string;
+  /** Last day counted — the range end, or today if that is earlier. */
+  to: string;
+  /** Today; headcount is as of this day. */
   asOf: string;
   rows: { department: string; headcount: number; joined: number; left: number; net: number }[];
   dataGaps: DataGaps;
 }
 
-export function useDepartmentBreakdown(months: number) {
+export function useDepartmentBreakdown(from: string, to: string, enabled = true) {
   return useQuery({
-    queryKey: ['reports', 'department-breakdown', months] as const,
-    queryFn: ({ signal }) => api.get<DepartmentBreakdownReport>(`/analytics/department-breakdown${qs({ months })}`, { signal }),
+    queryKey: ['reports', 'department-breakdown', from, to] as const,
+    queryFn: ({ signal }) =>
+      api.get<DepartmentBreakdownReport>(`/analytics/department-breakdown${qs({ from, to })}`, { signal }),
+    enabled,
   });
 }
 
@@ -246,6 +329,8 @@ export interface HireRow extends Person { date: string }
 export interface ExitRow extends Person { date: string; exitType: string | null }
 export interface HiresExitsReport {
   from: string;
+  /** Last day counted — the range end, or today if that is earlier (before `from` for a future range). */
+  to: string;
   asOf: string;
   trend: { month: string; hires: number; exits: number; net: number }[];
   hires: HireRow[];
@@ -253,10 +338,12 @@ export interface HiresExitsReport {
   dataGaps: DataGaps;
 }
 
-export function useHiresExits(months: number, departmentId: number | null) {
+export function useHiresExits(from: string, to: string, departmentId: number | null, enabled = true) {
   return useQuery({
-    queryKey: ['reports', 'hires-exits', months, departmentId] as const,
-    queryFn: ({ signal }) => api.get<HiresExitsReport>(`/analytics/hires-exits${qs({ months, departmentId })}`, { signal }),
+    queryKey: ['reports', 'hires-exits', from, to, departmentId] as const,
+    queryFn: ({ signal }) =>
+      api.get<HiresExitsReport>(`/analytics/hires-exits${qs({ from, to, departmentId })}`, { signal }),
+    enabled,
   });
 }
 

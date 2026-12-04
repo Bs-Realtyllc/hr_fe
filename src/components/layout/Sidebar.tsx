@@ -59,6 +59,7 @@ const allNav: { section: string; items: NavItem[] }[] = [
       { href: '/projects', label: 'Projects', icon: 'briefcase-02.svg', roles: ['employee', 'intern'] as Role[] },
       { href: '/my-issues', label: 'My Issues', icon: 'list-checks.svg', roles: ['employee', 'intern'] as Role[] },
       { href: '/leaves', label: 'Leave Request', icon: 'calendar.svg', roles: ['employee', 'intern'] as Role[] },
+      { href: '/reports/attendance/leave-balance', label: 'My Leave Balance', icon: 'clipboard.svg', roles: ['employee', 'intern'] as Role[] },
       { href: '/overtime', label: 'Overtime Request', icon: 'clock-01.svg', roles: ['employee', 'intern'] as Role[] },
 
 

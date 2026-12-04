@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { errorMessage } from '@/lib/api';
+import { useAuth } from '@/contexts/AuthContext';
 import { useLeaveBalance, type BalanceLeaveType, type LeaveBalanceRow } from '../api';
 import { exportXlsx, type ReportColumn } from '../table';
 import ReportShell from './ReportShell';
@@ -25,7 +26,67 @@ function remainingCell(row: LeaveBalanceRow, type: BalanceLeaveType) {
   );
 }
 
+/** Bar colour by share of the allotment still left: >50% green, >20% amber, else red. */
+export function balanceTone(remaining: number, total: number): 'good' | 'low' | 'critical' {
+  const pct = total > 0 ? (remaining / total) * 100 : 0;
+  if (pct > 50) return 'good';
+  if (pct > 20) return 'low';
+  return 'critical';
+}
+
+/** Employee / intern view: their own balance as one card per leave type. */
+function MyLeaveBalance() {
+  const year = new Date().getFullYear();
+  const { data, isLoading, error } = useLeaveBalance(year, null);
+  const row = data?.rows[0];
+
+  let body;
+  if (isLoading) body = <div className="card empty-state"><p>Loading your leave balance…</p></div>;
+  else if (error) body = <div className="card empty-state"><p>{errorMessage(error, 'Could not load your leave balance.')}</p></div>;
+  else if (!row) body = <div className="card empty-state"><p>No leave balance found for {year}.</p></div>;
+  else {
+    body = (
+      <div className="leave-balance-cards">
+        {(data?.leaveTypes ?? []).map(type => {
+          const b = row.balances[type];
+          if (!b) return null;
+          const pct = b.total > 0 ? Math.max(0, Math.min(100, (b.remaining / b.total) * 100)) : 0;
+          return (
+            <div key={type} className="card leave-balance-card">
+              <div className="leave-balance-card-type">{TYPE_LABEL[type]} leave</div>
+              <div className="leave-balance-card-value">
+                <strong>{b.remaining}</strong> {b.remaining === 1 ? 'day' : 'days'} remaining
+                <span className="text-muted"> of {b.total} allocated</span>
+              </div>
+              <div
+                className="leave-balance-bar"
+                role="progressbar"
+                aria-label={`${TYPE_LABEL[type]} leave remaining`}
+                aria-valuemin={0}
+                aria-valuemax={b.total}
+                aria-valuenow={b.remaining}
+              >
+                <div className={`leave-balance-bar-fill is-${balanceTone(b.remaining, b.total)}`} style={{ width: `${pct}%` }} />
+              </div>
+              <div className="text-muted leave-balance-card-taken">{b.taken} taken this year</div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  return <ReportShell reportId="leave-balance">{body}</ReportShell>;
+}
+
 export default function LeaveBalanceReport() {
+  const { user } = useAuth();
+  if (user && user.role !== 'admin' && user.role !== 'lead') return <MyLeaveBalance />;
+  return <TeamLeaveBalance />;
+}
+
+/** Admin / lead view: everyone they may see, one row per employee. */
+function TeamLeaveBalance() {
   const thisYear = new Date().getFullYear();
   const [year, setYear] = useState(thisYear);
   const [departmentId, setDepartmentId] = useState<number | null>(null);

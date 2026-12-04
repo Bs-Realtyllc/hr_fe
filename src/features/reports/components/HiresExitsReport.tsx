@@ -8,7 +8,8 @@ import { BAR_RADIUS, SERIES_1, SERIES_2, axisTick, dayName, monthName, tooltipSt
 import ReportShell from './ReportShell';
 import ReportTable from './ReportTable';
 import DepartmentFilter from './DepartmentFilter';
-import PeriodFilter from './PeriodFilter';
+import DateRangeFilter from './DateRangeFilter';
+import { defaultRange, rangeError } from '../dateRange';
 import DataGapsNotice from './DataGapsNotice';
 
 type TrendRow = Report['trend'][number];
@@ -51,14 +52,19 @@ const trendColumns: ReportColumn<TrendRow>[] = [
 ];
 
 export default function HiresExitsReport() {
-  const [months, setMonths] = useState(12);
+  const [range, setRange] = useState(() => defaultRange('last-12-months'));
   const [departmentId, setDepartmentId] = useState<number | null>(null);
-  const { data, isLoading, error } = useHiresExits(months, departmentId);
+  const validRange = rangeError(range) === null;
+  const { data, isLoading, error } = useHiresExits(range.from, range.to, departmentId, validRange);
 
   const trend = useMemo(() => data?.trend ?? [], [data]);
   const hires = useMemo(() => data?.hires ?? [], [data]);
   const exits = useMemo(() => data?.exits ?? [], [data]);
-  const errorText = error ? errorMessage(error, 'Could not load hires and exits.') : null;
+  const errorText = !validRange
+    ? rangeError(range)
+    : error ? errorMessage(error, 'Could not load hires and exits.') : null;
+  // A range entirely in the future: nothing can have happened yet.
+  const notStarted = !!data && data.from > data.to;
   const net = hires.length - exits.length;
 
   return (
@@ -66,11 +72,11 @@ export default function HiresExitsReport() {
       reportId="hires-exits"
       filters={(
         <>
-          <PeriodFilter value={months} onChange={setMonths} />
+          <DateRangeFilter value={range} onChange={setRange} />
           <DepartmentFilter value={departmentId} onChange={setDepartmentId} />
         </>
       )}
-      onExport={() => exportXlsx(`hires_exits_${data?.asOf ?? ''}`, 'Hires and exits', trend, trendColumns)}
+      onExport={() => exportXlsx(`hires_exits_${range.from}_to_${range.to}`, 'Hires and exits', trend, trendColumns)}
       exportDisabled={!trend.length}
       summary={data && (
         <>
@@ -86,11 +92,13 @@ export default function HiresExitsReport() {
             <div className="stat-card">
               <div className="stat-card-label">Net change</div>
               <div className="stat-card-value">{net > 0 ? `+${net}` : net}</div>
-              <div className="stat-card-sub">{dayName(data.from)} – {dayName(data.asOf)}</div>
+              <div className="stat-card-sub">
+                {notStarted ? 'This range hasn\'t started yet' : `${dayName(data.from)} – ${dayName(data.to)}`}
+              </div>
             </div>
           </div>
           <DataGapsNotice gaps={data.dataGaps} />
-          <div className="card report-chart">
+          {trend.length > 0 && <div className="card report-chart">
             <h2 className="reports-section-title">Hires and exits by month</h2>
             <ResponsiveContainer width="100%" height={260}>
               <BarChart data={trend} margin={{ top: 8, right: 16, left: 0, bottom: 4 }} barGap={2}>
@@ -103,7 +111,7 @@ export default function HiresExitsReport() {
                 <Bar dataKey="exits" name="Exits" fill={SERIES_2} radius={BAR_RADIUS} maxBarSize={24} />
               </BarChart>
             </ResponsiveContainer>
-          </div>
+          </div>}
         </>
       )}
     >

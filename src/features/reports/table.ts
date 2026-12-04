@@ -88,3 +88,78 @@ export async function exportXlsx<Row>(
   XLSX.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31));
   XLSX.writeFile(wb, fileName.endsWith('.xlsx') ? fileName : `${fileName}.xlsx`);
 }
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, ch => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string
+  ));
+}
+
+/** Printable HTML for the rows — the document exportPdf prints. */
+export function toPrintHtml<Row>(
+  title: string,
+  subtitle: string,
+  rows: Row[],
+  columns: ReportColumn<Row>[],
+  options: { totals?: boolean; landscape?: boolean } = {},
+): string {
+  const cols = columns.filter(c => !c.noExport);
+  const align = (c: ReportColumn<Row>) => (isNumeric(c as ReportColumn<unknown>) ? ' class="num"' : '');
+  const head = cols.map(c => `<th${align(c)}>${escapeHtml(c.header)}</th>`).join('');
+  const body = rows.map(r => `<tr>${cols.map(c =>
+    `<td${align(c)}>${escapeHtml(formatCell(c.value(r), c.format))}</td>`).join('')}</tr>`).join('');
+
+  let foot = '';
+  if (options.totals) {
+    const totals = columnTotals(rows, cols);
+    foot = `<tfoot><tr>${cols.map((c, i) => {
+      if (c.key in totals) return `<td${align(c)}>${escapeHtml(formatCell(totals[c.key], c.format))}</td>`;
+      return `<td>${i === 0 ? 'Total' : ''}</td>`;
+    }).join('')}</tr></tfoot>`;
+  }
+
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>
+@page { size: A4 ${options.landscape ? 'landscape' : 'portrait'}; margin: 12mm; }
+body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #111; font-size: 10px; margin: 0; }
+h1 { font-size: 16px; margin: 0 0 2px; }
+p { margin: 0 0 12px; color: #555; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 5px 6px; border-bottom: 1px solid #ddd; text-align: left; }
+th { background: #f3f4f6; font-weight: 600; }
+.num { text-align: right; white-space: nowrap; }
+thead { display: table-header-group; }
+tr { page-break-inside: avoid; }
+tfoot td { font-weight: 700; border-top: 2px solid #111; }
+</style></head><body><h1>${escapeHtml(title)}</h1><p>${escapeHtml(subtitle)}</p>
+<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody>${foot}</table></body></html>`;
+}
+
+/**
+ * Open the browser's print dialog for the rows, where "Save as PDF" gives
+ * the file. Printed from a hidden iframe so the app's sidebar and styles
+ * stay out of it and no popup blocker gets involved.
+ */
+export function exportPdf<Row>(
+  title: string,
+  subtitle: string,
+  rows: Row[],
+  columns: ReportColumn<Row>[],
+  options: { totals?: boolean; landscape?: boolean } = {},
+): void {
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+  document.body.appendChild(frame);
+  const doc = frame.contentDocument;
+  const win = frame.contentWindow;
+  if (!doc || !win) {
+    frame.remove();
+    return;
+  }
+  doc.open();
+  doc.write(toPrintHtml(title, subtitle, rows, columns, options));
+  doc.close();
+  // Remove the frame once printing is done (or cancelled).
+  win.addEventListener('afterprint', () => setTimeout(() => frame.remove(), 0));
+  win.focus();
+  win.print();
+}

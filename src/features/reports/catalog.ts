@@ -34,6 +34,8 @@ export interface TopicDef {
 
 const ADMIN: readonly Role[] = ['admin'];
 const PRIVILEGED: readonly Role[] = ['admin', 'lead'];
+/** Self-serve: employees and interns see only their own data. */
+const EVERYONE: readonly Role[] = ['admin', 'lead', 'employee', 'intern'];
 
 export const TOPICS: TopicDef[] = [
   { id: 'payroll', name: 'Payroll', description: 'Salary, bank, tax and SSF', icon: 'pie-chart-01.svg' },
@@ -58,7 +60,8 @@ export const REPORTS: ReportDef[] = [
   {
     id: 'tax-summary', topic: 'payroll', name: 'Tax Summary',
     description: 'PAN, annual salary, estimated annual TDS and monthly TDS per employee.',
-    keywords: ['tds', 'pan', 'income tax'], roles: ADMIN, status: 'planned',
+    keywords: ['tds', 'pan', 'income tax', 'etds'], roles: ADMIN,
+    status: 'ready', href: '/reports/payroll/tax-summary',
   },
   {
     id: 'ssf-summary', topic: 'payroll', name: 'SSF Summary',
@@ -94,7 +97,7 @@ export const REPORTS: ReportDef[] = [
   {
     id: 'leave-balance', topic: 'attendance', name: 'Leave Balance',
     description: 'Remaining leave days per type for each employee.',
-    keywords: ['leave', 'remaining', 'sick'], roles: PRIVILEGED,
+    keywords: ['leave', 'remaining', 'sick'], roles: EVERYONE,
     status: 'ready', href: '/reports/attendance/leave-balance',
   },
   {
@@ -105,7 +108,8 @@ export const REPORTS: ReportDef[] = [
   {
     id: 'overtime', topic: 'attendance', name: 'Overtime & Caps',
     description: 'Overtime hours per employee against the policy cap.',
-    keywords: ['ot', 'overtime', 'extra hours'], roles: PRIVILEGED, status: 'planned',
+    keywords: ['ot', 'overtime', 'extra hours', 'cap'], roles: PRIVILEGED,
+    status: 'ready', href: '/reports/attendance/overtime',
   },
 
   // ── People ──

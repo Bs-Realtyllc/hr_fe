@@ -4,13 +4,11 @@ import { useAuth } from '@/contexts/AuthContext';
 import MaskIcon from '@/components/ui/MaskIcon';
 import Button from '@/components/ui/Button/Button';
 import { isAdmin } from '@/lib/permissions';
-import { errorMessage } from '@/lib/api';
-import { showToast } from '@/lib/toast';
 import {
   FEATURED_IDS, QUICK_SEARCHES, TOPICS,
   reportsFor, searchReports, type TopicId,
 } from '../catalog';
-import { useStarredReports, useToggleStar } from '../api';
+import { useStarred } from './useStarred';
 import ReportCard from './ReportCard';
 import AskForReportModal from './AskForReportModal';
 import ReportRequests from './ReportRequests';
@@ -22,8 +20,7 @@ export default function ReportsHub() {
   const [query, setQuery] = useState('');
   const [openTopic, setOpenTopic] = useState<TopicId | null>(null);
   const [asking, setAsking] = useState(false);
-  const { data: starredIds = [] } = useStarredReports();
-  const toggleStar = useToggleStar();
+  const { starredIds, isStarred, toggle } = useStarred();
 
   const visible = useMemo(() => reportsFor(user?.role), [user?.role]);
   const results = useMemo(() => searchReports(visible, query), [visible, query]);
@@ -39,13 +36,7 @@ export default function ReportsHub() {
     .map(id => visible.find(r => r.id === id))
     .filter((r): r is NonNullable<typeof r> => !!r);
 
-  const starProps = (id: string) => ({
-    starred: starredIds.includes(id),
-    onToggleStar: () => toggleStar.mutate(
-      starredIds.includes(id) ? starredIds.filter(x => x !== id) : [...starredIds, id],
-      { onError: err => showToast('error', errorMessage(err, 'Could not update your starred reports.')) },
-    ),
-  });
+  const starProps = (id: string) => ({ starred: isStarred(id), onToggleStar: () => toggle(id) });
 
   return (
     <div className="reports-hub">

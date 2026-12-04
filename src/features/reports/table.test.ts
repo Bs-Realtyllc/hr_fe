@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { columnTotals, formatCell, sortRows, toSheetRows, type ReportColumn } from './table';
+import { columnTotals, formatCell, sortRows, toPrintHtml, toSheetRows, type ReportColumn } from './table';
 
 interface Row { name: string; salary: number | null }
 
@@ -58,5 +58,25 @@ describe('formatCell', () => {
     expect(formatCell(87.25, 'percent')).toBe('87.3%');
     expect(formatCell(null, 'money')).toBe('—');
     expect(formatCell('Sales')).toBe('Sales');
+  });
+});
+
+describe('toPrintHtml', () => {
+  it('renders formatted cells, a totals row and skips noExport columns', () => {
+    const html = toPrintHtml('Salary', 'June', rows, columns, { totals: true });
+    expect(html).toContain('<th>Employee</th><th class="num">Salary</th></tr>');
+    expect(html).toContain('<td class="num">Rs. 50,000</td>');
+    expect(html).toContain('<tfoot><tr><td>Total</td><td class="num">Rs. 80,000</td></tr></tfoot>');
+  });
+
+  it('escapes HTML in titles and cell values', () => {
+    const html = toPrintHtml('<b>T</b>', 'x', [{ name: '<script>', salary: 1 }], columns);
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('&lt;script&gt;');
+    expect(html).toContain('&lt;b&gt;T&lt;/b&gt;');
+  });
+
+  it('uses landscape pages when asked', () => {
+    expect(toPrintHtml('T', 's', rows, columns, { landscape: true })).toContain('size: A4 landscape');
   });
 });
