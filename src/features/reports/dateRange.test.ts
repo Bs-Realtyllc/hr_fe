@@ -25,6 +25,10 @@ describe('rangeError', () => {
     expect(rangeError({ from: '2024-01-01', to: '2025-12-31' })).toBeNull();
     expect(rangeError({ from: '2024-01-01', to: '2026-01-01' })).toMatch(/two years/);
   });
+  it('honours a smaller per-report limit', () => {
+    expect(rangeError({ from: '2026-10-03', to: '2026-12-03' }, 62)).toBeNull(); // 62 days
+    expect(rangeError({ from: '2026-10-02', to: '2026-12-03' }, 62)).toBe('Pick a range of 62 days or less.');
+  });
 });
 
 describe('rangeLabel', () => {

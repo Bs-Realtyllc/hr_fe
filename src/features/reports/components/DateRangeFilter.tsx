@@ -1,15 +1,20 @@
 'use client';
-import { PRESET_LABELS, presetLabel, presetRange, rangeError, type DateRangeValue, type RangePreset } from '../dateRange';
+import { MAX_RANGE_DAYS, PRESET_LABELS, presetLabel, presetRange, rangeError, type DateRangeValue, type RangePreset } from '../dateRange';
 
 /**
  * Preset select plus from/to date inputs. Picking a preset fills in both
  * dates; editing a date switches to "Custom".
  */
-export default function DateRangeFilter({ value, onChange }: {
+export default function DateRangeFilter({ value, onChange, presets, maxDays = MAX_RANGE_DAYS }: {
   value: DateRangeValue;
   onChange: (value: DateRangeValue) => void;
+  /** Presets to offer (Custom is always added). Defaults to all of them. */
+  presets?: Exclude<RangePreset, 'custom'>[];
+  /** Longest range this report accepts. */
+  maxDays?: number;
 }) {
-  const error = rangeError(value);
+  const error = rangeError(value, maxDays);
+  const options: RangePreset[] = presets ? [...presets, 'custom'] : (Object.keys(PRESET_LABELS) as RangePreset[]);
 
   return (
     <div className="report-range-filter">
@@ -22,7 +27,7 @@ export default function DateRangeFilter({ value, onChange }: {
           onChange(preset === 'custom' ? { ...value, preset } : { preset, ...presetRange(preset) });
         }}
       >
-        {(Object.keys(PRESET_LABELS) as RangePreset[]).map(p => (
+        {options.map(p => (
           <option key={p} value={p}>{presetLabel(p)}</option>
         ))}
       </select>

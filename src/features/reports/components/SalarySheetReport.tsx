@@ -1,5 +1,6 @@
 'use client';
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { errorMessage } from '@/lib/api';
 import { useSalarySheet, type EmploymentType, type SalarySheetRow } from '../api';
 import { columnTotals, exportPdf, exportXlsx, formatCell, type ReportColumn } from '../table';
@@ -15,6 +16,7 @@ const columns: ReportColumn<SalarySheetRow>[] = [
       <div>
         <div style={{ fontWeight: 600 }}>{r.employeeName}</div>
         {r.designation && <div className="text-muted" style={{ fontSize: 12 }}>{r.designation}</div>}
+        {!r.salarySet && <span className="badge badge-warning">No salary set</span>}
       </div>
     ),
   },
@@ -51,6 +53,7 @@ export default function SalarySheetReport() {
     return q ? all.filter(r => r.employeeName.toLowerCase().includes(q)) : all;
   }, [data, search]);
   const totals = useMemo(() => columnTotals(rows, columns), [rows]);
+  const missingSalary = useMemo(() => rows.filter(r => !r.salarySet), [rows]);
   const fileName = `salary_sheet_${period.year}_${String(period.month).padStart(2, '0')}`;
 
   return (
@@ -109,11 +112,22 @@ export default function SalarySheetReport() {
               <div className="stat-card-value">{rows.length}</div>
             </div>
           </div>
+          {missingSalary.length > 0 && (
+            <div className="card report-notice">
+              <p>
+                <strong>{missingSalary.length}</strong>{' '}
+                {missingSalary.length === 1 ? 'employee has' : 'employees have'} no salary set for{' '}
+                {monthLabel(period)}, so their pay shows as 0:{' '}
+                {missingSalary.map(r => r.employeeName).join(', ')}.{' '}
+                <Link href="/payroll">Set salaries in Payroll</Link>
+              </p>
+            </div>
+          )}
           <div className="card report-notice">
             <p>
-              Live figures — the same calculation as the Financial Report: each employee&apos;s current salary, plus
-              overtime and minus leave deductions approved for {monthLabel(period)}, minus tax. For past months, anyone
-              whose salary has changed since shows their current salary.
+              Live figures: each employee&apos;s salary as it stood at the end of {monthLabel(period)}, plus overtime
+              and minus leave deductions approved for that month, minus tax. Someone whose salary was entered later
+              shows that first salary for earlier months.
             </p>
           </div>
         </>

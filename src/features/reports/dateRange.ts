@@ -93,11 +93,13 @@ export function rangeDays({ from, to }: DateRange): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
 }
 
-/** Why a range can't be used, or null when it's fine. */
-export function rangeError(range: DateRange): string | null {
+/** Why a range can't be used, or null when it's fine. `maxDays` defaults to the backend-wide cap. */
+export function rangeError(range: DateRange, maxDays = MAX_RANGE_DAYS): string | null {
   if (!range.from || !range.to) return 'Pick both dates.';
   if (range.from > range.to) return 'The start date is after the end date.';
-  if (rangeDays(range) > MAX_RANGE_DAYS) return 'Pick a range of two years or less.';
+  if (rangeDays(range) > maxDays) {
+    return maxDays === MAX_RANGE_DAYS ? 'Pick a range of two years or less.' : `Pick a range of ${maxDays} days or less.`;
+  }
   return null;
 }
 

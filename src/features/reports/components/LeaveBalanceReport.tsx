@@ -17,7 +17,7 @@ const TYPE_LABEL: Record<BalanceLeaveType, string> = {
 
 function remainingCell(row: LeaveBalanceRow, type: BalanceLeaveType) {
   const b = row.balances[type];
-  if (!b) return <span className="text-muted">—</span>;
+  if (!b) return <span className="text-muted" title="Doesn't apply to this employee">—</span>;
   return (
     <span title={`${b.taken} of ${b.total} days taken`}>
       <strong style={{ color: b.remaining <= 0 ? 'var(--color-error)' : undefined }}>{b.remaining}</strong>
@@ -76,7 +76,12 @@ function MyLeaveBalance() {
     );
   }
 
-  return <ReportShell reportId="leave-balance">{body}</ReportShell>;
+  return (
+    <ReportShell reportId="leave-balance">
+      {row && <p className="text-muted report-period">{row.totalTaken} day{row.totalTaken === 1 ? '' : 's'} of leave taken in {year}.</p>}
+      {body}
+    </ReportShell>
+  );
 }
 
 export default function LeaveBalanceReport() {
@@ -112,6 +117,7 @@ function TeamLeaveBalance() {
         render: r => remainingCell(r, t),
         format: 'number',
       })),
+      { key: 'totalTaken', header: 'Total taken', value: r => r.totalTaken, format: 'number', total: true },
     ];
   }, [data?.leaveTypes]);
 
@@ -125,6 +131,7 @@ function TeamLeaveBalance() {
       { key: `${t}-taken`, header: `${TYPE_LABEL[t]} taken`, value: r => r.balances[t]?.taken },
       { key: `${t}-left`, header: `${TYPE_LABEL[t]} left`, value: r => r.balances[t]?.remaining },
     ]),
+    { key: 'totalTaken', header: 'Total taken', value: r => r.totalTaken },
   ], [data?.leaveTypes]);
 
   const rows = data?.rows ?? [];
@@ -156,6 +163,7 @@ function TeamLeaveBalance() {
         loading={isLoading}
         error={error ? errorMessage(error, 'Could not load the leave balance report.') : null}
         emptyText="No employees match these filters."
+        showTotals
         initialSort={{ key: 'name', dir: 'asc' }}
       />
     </ReportShell>

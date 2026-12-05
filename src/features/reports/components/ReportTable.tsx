@@ -15,12 +15,14 @@ interface ReportTableProps<Row> {
   /** Show a totals row for `total: true` columns. */
   showTotals?: boolean;
   initialSort?: SortState;
+  /** Extra class for a row, e.g. to tint flagged rows. */
+  rowClassName?: (row: Row) => string | undefined;
 }
 
 /** Sortable report table with loading, error, empty and totals states. */
 export default function ReportTable<Row>({
   rows, columns, rowKey, loading, error, emptyText = 'No data for these filters.',
-  showTotals, initialSort,
+  showTotals, initialSort, rowClassName,
 }: ReportTableProps<Row>) {
   const [sort, setSort] = useState<SortState | null>(initialSort ?? null);
   const sorted = useMemo(() => sortRows(rows, columns, sort), [rows, columns, sort]);
@@ -62,7 +64,7 @@ export default function ReportTable<Row>({
           </thead>
           <tbody>
             {sorted.map(row => (
-              <tr key={rowKey(row)}>
+              <tr key={rowKey(row)} className={rowClassName?.(row)}>
                 {columns.map(col => (
                   <td key={col.key} className={isNumeric(col as ReportColumn<unknown>) ? 'report-num' : undefined}>
                     {col.render ? col.render(row) : formatCell(col.value(row), col.format)}

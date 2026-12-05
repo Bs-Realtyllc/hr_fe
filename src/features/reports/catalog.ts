@@ -92,7 +92,8 @@ export const REPORTS: ReportDef[] = [
   {
     id: 'daily-punches', topic: 'attendance', name: 'Daily Punches',
     description: 'Clock-in and clock-out log per employee per day.',
-    keywords: ['clock', 'check-in', 'timesheet'], roles: PRIVILEGED, status: 'planned',
+    keywords: ['clock', 'check-in', 'timesheet', 'punch'], roles: PRIVILEGED,
+    status: 'ready', href: '/reports/attendance/daily-punches',
   },
   {
     id: 'leave-balance', topic: 'attendance', name: 'Leave Balance',

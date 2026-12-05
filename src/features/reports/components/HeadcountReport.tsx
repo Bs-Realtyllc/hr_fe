@@ -1,24 +1,17 @@
 'use client';
 import { useMemo, useState } from 'react';
 import {
-  CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import { errorMessage } from '@/lib/api';
 import { useHeadcount, type HeadcountPoint } from '../api';
 import { exportXlsx, type ReportColumn } from '../table';
+import { SINGLE_SERIES, axisTick, monthName, tooltipStyle } from '../chartStyle';
 import ReportShell from './ReportShell';
 import ReportTable from './ReportTable';
 import DepartmentFilter from './DepartmentFilter';
 
 const PERIODS = [6, 12, 24];
-const axisTick = { fontSize: 11, fill: 'var(--color-text-muted)' };
-const tooltipStyle = { fontSize: 12, borderRadius: 8, border: '1px solid var(--color-border)' };
-
-/** '2026-12' → 'Dec 2026' */
-function monthName(key: string): string {
-  const [y, m] = key.split('-').map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-}
 
 type DeptRow = { department: string; count: number; share: number };
 
@@ -48,6 +41,13 @@ export default function HeadcountReport() {
       share: total ? (d.count / total) * 100 : 0,
     }));
   }, [data]);
+
+  const rankedDepts = useMemo(
+    () => [...deptRows]
+      .sort((a, b) => b.count - a.count || a.department.localeCompare(b.department))
+      .map(d => ({ ...d, label: `${d.count} · ${d.share.toFixed(0)}%` })),
+    [deptRows],
+  );
 
   const hires = trend.reduce((s, p) => s + p.hires, 0);
   const exits = trend.reduce((s, p) => s + p.exits, 0);
@@ -108,6 +108,28 @@ export default function HeadcountReport() {
                   recorded exit date (no completed offboarding), so they are left out of the trend.
                 </p>
               )}
+            </div>
+          )}
+
+          {deptRows.length > 0 && (
+            <div className="card report-chart">
+              <h2 className="reports-section-title">Headcount by department (today)</h2>
+              {/* Ranked bars rather than a donut: close counts are easy to compare along one baseline. */}
+              <ResponsiveContainer width="100%" height={Math.max(140, rankedDepts.length * 36 + 24)}>
+                <BarChart data={rankedDepts} layout="vertical" margin={{ top: 4, right: 72, left: 0, bottom: 4 }}>
+                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="var(--color-border)" />
+                  <XAxis type="number" allowDecimals={false} tick={axisTick} tickLine={false} />
+                  <YAxis type="category" dataKey="department" tick={axisTick} tickLine={false} axisLine={false} width={120} />
+                  <Tooltip
+                    contentStyle={tooltipStyle}
+                    cursor={{ fill: 'var(--gray-light-hover)' }}
+                    formatter={(v, _n, item) => [`${v} (${(item.payload as DeptRow).share.toFixed(0)}%)`, 'Employees']}
+                  />
+                  <Bar dataKey="count" fill={SINGLE_SERIES} radius={[0, 4, 4, 0]} maxBarSize={22}>
+                    <LabelList dataKey="label" position="right" style={{ fontSize: 11, fill: 'var(--color-text-body)' }} />
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
             </div>
           )}
 

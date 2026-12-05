@@ -37,7 +37,10 @@ export interface LeaveBalanceRow {
   employeeName: string;
   department: string | null;
   designation: string | null;
+  /** Missing for a type that doesn't apply to the employee (maternity for men, paternity for women). */
   balances: Partial<Record<BalanceLeaveType, { total: number; taken: number; remaining: number }>>;
+  /** Days taken this year across the types shown. */
+  totalTaken: number;
 }
 
 export interface LeaveBalanceReport {
@@ -111,6 +114,46 @@ export function useAttendanceSummary(from: string, to: string, departmentId: num
         `/analytics/attendance-summary${qs({ from, to, departmentId })}`,
         { signal },
       ),
+    enabled,
+  });
+}
+
+// ── Daily Punches ──
+/** Matches the backend's limit on one request. */
+export const DAILY_PUNCHES_MAX_DAYS = 62;
+
+export interface DailyPunchesRow {
+  employeeId: number;
+  employeeName: string;
+  department: string | null;
+  designation: string | null;
+  /** Clock date, YYYY-MM-DD. */
+  date: string;
+  /** ISO timestamps. lastOut is null while a shift is still open. */
+  firstIn: string;
+  lastOut: string | null;
+  shifts: number;
+  breakMinutes: number;
+  workedMinutes: number;
+  late: boolean;
+  stillClockedIn: boolean;
+  /** A clock-out that day was filled in by the auto-close job. */
+  clockOutEstimated: boolean;
+  sources: Array<'web' | 'desktop'>;
+}
+
+export interface DailyPunchesReport {
+  from: string;
+  to: string;
+  lateTracking: boolean;
+  rows: DailyPunchesRow[];
+}
+
+export function useDailyPunches(from: string, to: string, departmentId: number | null, enabled = true) {
+  return useQuery({
+    queryKey: ['reports', 'daily-punches', from, to, departmentId] as const,
+    queryFn: ({ signal }) =>
+      api.get<DailyPunchesReport>(`/analytics/daily-punches${qs({ from, to, departmentId })}`, { signal }),
     enabled,
   });
 }
@@ -268,6 +311,8 @@ export interface SalarySheetRow {
   designation: string | null;
   department: string | null;
   role: string;
+  /** False when no salary was in effect that month (never entered, or cleared). */
+  salarySet: boolean;
   baseSalary: number;
   overtimePay: number;
   grossPay: number;

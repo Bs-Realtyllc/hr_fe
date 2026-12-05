@@ -382,3 +382,8 @@ a.report-card:hover {
   font-size: 12px;
   color: var(--color-error);
 }
+
+/* ── Row tints by rating band (Appraisal Results) ── */
+.report-row-below > td { background: #fef2f2; }
+.report-row-meets > td { background: #fffbeb; }
+.report-row-exceeds > td { background: #f0fdf4; }
