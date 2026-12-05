@@ -103,6 +103,8 @@ export interface AttendanceSummaryReport {
   thresholdPct: number;
   lateTracking: boolean;
   holidays: number;
+  /** Weekly days off from Settings → Work Week (0 = Sunday … 6 = Saturday). */
+  weeklyOffDays: number[];
   rows: AttendanceSummaryRow[];
 }
 

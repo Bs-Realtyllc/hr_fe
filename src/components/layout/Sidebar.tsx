@@ -354,6 +354,7 @@ export default function Sidebar() {
                       />
                       <span>Profile</span>
                     </div>
+                    {canAccessRoute(user, '/settings') && (
                     <div className={`flex items-center py-2 px-3 gap-1 rounded-lg text-[14px] font-medium text-(--neutral-normal) cursor-pointer ${pathname === '/settings'
                       ? 'bg-(--blue-sky-light)'
                       : 'hover:bg-(--blue-sky-light)'
@@ -377,6 +378,7 @@ export default function Sidebar() {
                       />
                       <span>Setting</span>
                     </div>
+                    )}
                     <div className={`flex items-center py-2 px-3 gap-1 rounded-lg text-[14px] font-medium text-(--neutral-normal) cursor-pointer ${pathname === '/updates'
                       ? 'bg-(--blue-sky-light)'
                       : 'hover:bg-(--blue-sky-light)'

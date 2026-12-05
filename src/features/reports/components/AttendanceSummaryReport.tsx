@@ -8,6 +8,7 @@ import ReportTable from './ReportTable';
 import DepartmentFilter from './DepartmentFilter';
 import DateRangeFilter from './DateRangeFilter';
 import { defaultRange, rangeError, rangeLabel } from '../dateRange';
+import { workingDaysLabel } from '@/lib/weekDays';
 
 export default function AttendanceSummaryReport() {
   const [range, setRange] = useState(() => defaultRange('this-month'));
@@ -100,14 +101,14 @@ export default function AttendanceSummaryReport() {
                 {hasPeriod ? rangeLabel({ from: data.from, to: data.to }) : 'Not started'}
               </div>
               <div className="stat-card-sub">
-                Sun–Fri{data.holidays ? `, ${data.holidays} holiday${data.holidays === 1 ? '' : 's'} excluded` : ''}
+                {workingDaysLabel(data.weeklyOffDays ?? [6])}{data.holidays ? `, ${data.holidays} holiday${data.holidays === 1 ? '' : 's'} excluded` : ''}
               </div>
             </div>
           </div>
 
           <div className="card report-notice">
             <p>
-              Working days are Sunday–Friday, minus public holidays and approved leave. Today and later aren&apos;t
+              Working days are {workingDaysLabel(data.weeklyOffDays ?? [6], 'long')}, minus public holidays and approved leave. Today and later aren&apos;t
               counted yet{data.to < data.requestedTo && hasPeriod ? `, so this range is counted through ${rangeLabel({ from: data.to, to: data.to })}` : ''}.
               Admins don&apos;t clock in, so they aren&apos;t listed.
             </p>
