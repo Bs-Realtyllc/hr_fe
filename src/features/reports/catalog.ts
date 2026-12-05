@@ -102,6 +102,12 @@ export const REPORTS: ReportDef[] = [
     status: 'ready', href: '/reports/attendance/leave-balance',
   },
   {
+    id: 'leave-monthly', topic: 'attendance', name: 'Monthly Leave',
+    description: 'Leave days per month for each employee, with unpaid days, earned and what’s left — like a leave sheet.',
+    keywords: ['leave', 'sheet', 'month', 'ledger', 'sick', 'unpaid', 'carried'], roles: PRIVILEGED,
+    status: 'ready', href: '/reports/attendance/leave-monthly',
+  },
+  {
     id: 'leave-by-type', topic: 'attendance', name: 'Days by Leave Type',
     description: 'Breakdown of leave taken by type.',
     keywords: ['leave', 'sick', 'maternity'], roles: PRIVILEGED, status: 'planned',

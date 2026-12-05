@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api, errorMessage } from '@/lib/api';
 import type { Flash } from '@/features/profile/hooks/useFlash';
+import type { HolidayGroup } from '../holidayGroups';
 
 export interface Holiday {
   id: number;
@@ -85,20 +86,29 @@ export function useHolidays(flash: Flash) {
     }
   };
 
-  const remove = async (holiday: Holiday) => {
-    setRemovingId(holiday.id);
+  /** Removes a holiday, or every day of a multi-day one (a group from groupHolidays). */
+  const removeGroup = async (group: HolidayGroup) => {
+    const key = group.ids[0];
+    setRemovingId(key);
     try {
-      await api.delete(`/holidays/${holiday.id}`);
-      setHolidays((prev) => prev.filter((h) => h.id !== holiday.id));
-      flash(`${holiday.name} removed.`);
-    } catch (err) {
-      flash(errorMessage(err, 'Unable to remove the holiday.'), 'err');
+      const results = await Promise.allSettled(group.ids.map((id) => api.delete(`/holidays/${id}`)));
+      const failed = results.filter((r) => r.status === 'rejected').length;
+      if (failed) flash(`Couldn't remove ${failed} of ${group.days} days of ${group.name}. Try again.`, 'err');
+      else flash(group.days > 1 ? `${group.name} removed (${group.days} days).` : `${group.name} removed.`);
     } finally {
       setRemovingId(null);
+      await load(year);
     }
   };
 
-  return { year, setYear, holidays, loaded, form, setForm, adding, add, removingId, remove };
+  /** After a bulk add: show the year of `date` (reloading if it's already shown). */
+  const showYearOf = async (date: string) => {
+    const y = Number(date.slice(0, 4));
+    if (y !== year) setYear(y);
+    else await load(year);
+  };
+
+  return { year, setYear, holidays, loaded, form, setForm, adding, add, removingId, removeGroup, showYearOf };
 }
 
 export type HolidaysState = ReturnType<typeof useHolidays>;

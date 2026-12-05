@@ -9,6 +9,7 @@ import PillTabs from '@/components/ui/PillTabs';
 import Button from '@/components/ui/Button/Button';
 import MultiSelect from '@/components/ui/MultiSelect';
 import { showToast } from '@/lib/toast';
+import { leaveTypeColor, leaveTypeName, useLeaveTypes, type LeaveType } from '@/features/leaves/leaveTypes';
 
 interface Leave {
   id: number;
@@ -18,6 +19,7 @@ interface Leave {
   leave_type: string;
   start_date: string;
   end_date: string;
+  half_day: boolean;
   reason: string;
   status: 'pending' | 'approved' | 'rejected';
   reviewer_name?: string;
@@ -54,20 +56,27 @@ interface LeaveForm {
 }
 
 const BLANK_FORM: LeaveForm = {
-  leave_type: 'sick', start_date: '', end_date: '', reason: '',
+  leave_type: '', start_date: '', end_date: '', reason: '',
   notify: [],
 };
+
+type Span = 'single' | 'half' | 'range';
+
+const SPAN_OPTIONS = [
+  { value: 'single', label: 'Single Day' },
+  { value: 'half', label: 'Half Day' },
+  { value: 'range', label: 'Date Range' },
+];
+
+function spanOf(l: { start_date: string; end_date: string; half_day?: boolean }): Span {
+  if (l.half_day) return 'half';
+  return l.start_date === l.end_date ? 'single' : 'range';
+}
 
 function todayDateInput() {
   return new Date().toISOString().split('T')[0];
 }
 
-const LEAVE_COLORS: Record<string, string> = {
-  sick: 'var(--color-warning)', bereavement: 'var(--color-error)',
-  maternity: 'var(--color-accent)', paternity: 'var(--color-info)',
-  // legacy types — no longer offered on new requests, kept so old records still render correctly
-  casual: 'var(--color-info)', annual: 'var(--color-accent)',
-};
 
 function toDateInput(iso: string) {
   return iso ? iso.split('T')[0] : '';
@@ -84,12 +93,28 @@ export default function LeavesPage() {
 
   // Edit-leave state
   const [editingLeave, setEditingLeave] = useState<Leave | null>(null);
-  const [editForm, setEditForm] = useState({ leave_type: 'sick', start_date: '', end_date: '', reason: '' });
-  const [editSpan, setEditSpan] = useState<'single' | 'range'>('single');
+  const [editForm, setEditForm] = useState({ leave_type: '', start_date: '', end_date: '', reason: '' });
+  const [editSpan, setEditSpan] = useState<Span>('single');
 
   // New-leave + notify-recipients form
   const [form, setForm] = useState<LeaveForm>(BLANK_FORM);
-  const [span, setSpan] = useState<'single' | 'range'>('single');
+  const [span, setSpan] = useState<Span>('single');
+
+  // Leave types are set up in Settings → Leave Policy.
+  const { data: leaveTypes } = useLeaveTypes();
+  // Active types, plus the request's own type if it has since been switched off (so editing keeps it).
+  const typeOptions = (current: string): Pick<LeaveType, 'key' | 'name'>[] => {
+    const active = leaveTypes ?? [];
+    return current && !active.some((t) => t.key === current)
+      ? [...active, { key: current, name: leaveTypeName(leaveTypes, current) }]
+      : active;
+  };
+  const badge = (l: Leave) => (
+    <span className="badge" style={{ ...leaveTypeColor(leaveTypes, l.leave_type), fontWeight: 600 }}>
+      {leaveTypeName(leaveTypes, l.leave_type)}
+      {l.half_day && ' · Half day'}
+    </span>
+  );
 
   // Employees can't backdate a request; admins can (e.g. recording leave agreed verbally).
   const minDate = isAdmin ? undefined : todayDateInput();
@@ -120,7 +145,7 @@ export default function LeavesPage() {
     try {
       const { notify, ...leaveFields } = form;
       await api.post<{ id: number }>('/leaves', {
-        ...leaveFields, employee_id: user?.id, notify: notify.length ? notify : undefined,
+        ...leaveFields, half_day: span === 'half', employee_id: user?.id, notify: notify.length ? notify : undefined,
       });
       setShowLeaveModal(false);
       load();
@@ -135,14 +160,14 @@ export default function LeavesPage() {
     const start_date = toDateInput(l.start_date);
     const end_date = toDateInput(l.end_date);
     setEditForm({ leave_type: l.leave_type, start_date, end_date, reason: l.reason || '' });
-    setEditSpan(start_date === end_date ? 'single' : 'range');
+    setEditSpan(spanOf({ start_date, end_date, half_day: l.half_day }));
   };
 
   const submitEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingLeave) return;
     try {
-      await api.put(`/leaves/${editingLeave.id}`, editForm);
+      await api.put(`/leaves/${editingLeave.id}`, { ...editForm, half_day: editSpan === 'half' });
       setEditingLeave(null);
       load();
     } catch (err) {
@@ -244,11 +269,7 @@ export default function LeavesPage() {
                       <div className="cell-title">{l.employee_name}</div>
                       <div className="cell-subtitle">{l.designation}</div>
                     </td>
-                    <td>
-                      <span className="badge" style={{ background: `${LEAVE_COLORS[l.leave_type]}22`, color: LEAVE_COLORS[l.leave_type], fontWeight: 600, textTransform: 'capitalize' }}>
-                        {l.leave_type}
-                      </span>
-                    </td>
+                    <td>{badge(l)}</td>
                     <td>
                       <div className="text-sm">{new Date(l.start_date).toLocaleDateString()}</div>
                       <div className="text-muted" style={{ fontSize: 12 }}>to {new Date(l.end_date).toLocaleDateString()}</div>
@@ -327,9 +348,7 @@ export default function LeavesPage() {
                 </div>
 
                 <div className="row-card-line">
-                  <span className="badge" style={{ background: `${LEAVE_COLORS[l.leave_type]}22`, color: LEAVE_COLORS[l.leave_type], fontWeight: 600, textTransform: 'capitalize' }}>
-                    {l.leave_type}
-                  </span>
+                  {badge(l)}
                 </div>
 
                 {l.reason && (
@@ -383,11 +402,11 @@ export default function LeavesPage() {
             <form onSubmit={submitLeave}>
               <div className="form-group">
                 <label className="form-label">Leave Type</label>
-                <select className="form-select" value={form.leave_type} onChange={e => setForm({ ...form, leave_type: e.target.value })}>
-                  <option value="sick">Sick</option>
-                  <option value="bereavement">Bereavement</option>
-                  <option value="maternity">Maternity</option>
-                  <option value="paternity">Paternity</option>
+                <select className="form-select" value={form.leave_type} onChange={e => setForm({ ...form, leave_type: e.target.value })} required>
+                  <option value="" disabled>{leaveTypes ? 'Choose a leave type' : 'Loading…'}</option>
+                  {typeOptions(form.leave_type).map((t) => (
+                    <option key={t.key} value={t.key}>{t.name}</option>
+                  ))}
                 </select>
               </div>
               <div className="form-group">
@@ -395,16 +414,13 @@ export default function LeavesPage() {
                 <PillTabs
                   value={span}
                   onChange={(v) => {
-                    setSpan(v as 'single' | 'range');
-                    if (v === 'single') setForm((f) => ({ ...f, end_date: f.start_date }));
+                    setSpan(v as Span);
+                    if (v !== 'range') setForm((f) => ({ ...f, end_date: f.start_date }));
                   }}
-                  options={[
-                    { value: 'single', label: 'Single Day' },
-                    { value: 'range', label: 'Date Range' },
-                  ]}
+                  options={SPAN_OPTIONS}
                 />
               </div>
-              {span === 'single' ? (
+              {span !== 'range' ? (
                 <div className="form-group">
                   <label className="form-label">Date</label>
                   <input
@@ -469,11 +485,11 @@ export default function LeavesPage() {
             <form onSubmit={submitEdit}>
               <div className="form-group">
                 <label className="form-label">Leave Type</label>
-                <select className="form-select" value={editForm.leave_type} onChange={e => setEditForm({ ...editForm, leave_type: e.target.value })}>
-                  <option value="sick">Sick</option>
-                  <option value="bereavement">Bereavement</option>
-                  <option value="maternity">Maternity</option>
-                  <option value="paternity">Paternity</option>
+                <select className="form-select" value={editForm.leave_type} onChange={e => setEditForm({ ...editForm, leave_type: e.target.value })} required>
+                  <option value="" disabled>{leaveTypes ? 'Choose a leave type' : 'Loading…'}</option>
+                  {typeOptions(editForm.leave_type).map((t) => (
+                    <option key={t.key} value={t.key}>{t.name}</option>
+                  ))}
                 </select>
               </div>
               <div className="form-group">
@@ -481,16 +497,13 @@ export default function LeavesPage() {
                 <PillTabs
                   value={editSpan}
                   onChange={(v) => {
-                    setEditSpan(v as 'single' | 'range');
-                    if (v === 'single') setEditForm((f) => ({ ...f, end_date: f.start_date }));
+                    setEditSpan(v as Span);
+                    if (v !== 'range') setEditForm((f) => ({ ...f, end_date: f.start_date }));
                   }}
-                  options={[
-                    { value: 'single', label: 'Single Day' },
-                    { value: 'range', label: 'Date Range' },
-                  ]}
+                  options={SPAN_OPTIONS}
                 />
               </div>
-              {editSpan === 'single' ? (
+              {editSpan !== 'range' ? (
                 <div className="form-group">
                   <label className="form-label">Date</label>
                   <input

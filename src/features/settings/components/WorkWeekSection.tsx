@@ -5,9 +5,9 @@ import ProfileFieldRow from '@/features/profile/components/ProfileFieldRow';
 import { WEEK_DAYS, workingDaysLabel } from '@/lib/weekDays';
 import type { WorkPolicyState } from '../hooks/useWorkPolicy';
 
-/** Settings → Work Week: weekly days off and the monthly overtime cap. */
+/** Settings → Work Week: weekly days off, the monthly overtime cap and the attendance threshold. */
 export default function WorkWeekSection({ policy }: { policy: WorkPolicyState }) {
-  const { values, toggleDayOff, setOvertimeCapHours, loaded } = policy;
+  const { values, toggleDayOff, setOvertimeCapHours, setAttendanceThresholdPct, loaded } = policy;
 
   if (!loaded) return <p className='text-[14px] text-(--soft-white-dark-active)'>Loading…</p>;
 
@@ -69,6 +69,36 @@ export default function WorkWeekSection({ policy }: { policy: WorkPolicyState })
             className='profile-text-field'
             value={values.overtimeCapHours}
             onChange={(e) => setOvertimeCapHours(e.target.value)}
+          />
+        </ProfileFieldRow>
+      </div>
+
+      {/* divider */}
+      <div className='border border-(--neutral-light-hover)'></div>
+
+      <div className='flex flex-col gap-7 w-full'>
+        <div>
+          <h1 className='text-(--neutral-normal) text-[16px] font-semibold'>Attendance</h1>
+          <p className='text-(--soft-white-dark-active) text-[14px] font-medium'>
+            The attendance summary report marks anyone whose attendance falls below this.
+          </p>
+        </div>
+        <ProfileFieldRow
+          htmlFor='attendance_threshold_pct'
+          label={<>
+            Flag Below (%)
+            <NotificationInfo text='Share of working days someone was present. For example, 17 of 20 working days is 85%. It only highlights people on the report; it changes nothing else.' />
+          </>}
+        >
+          <InputField
+            id='attendance_threshold_pct'
+            type='number'
+            min={1}
+            max={100}
+            step={1}
+            className='profile-text-field'
+            value={values.attendanceThresholdPct}
+            onChange={(e) => setAttendanceThresholdPct(e.target.value)}
           />
         </ProfileFieldRow>
       </div>

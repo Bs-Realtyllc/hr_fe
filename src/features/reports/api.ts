@@ -30,22 +30,40 @@ export function useDepartments() {
 }
 
 // ── Leave Balance ──
-export type BalanceLeaveType = 'sick' | 'bereavement' | 'maternity' | 'paternity';
+/** A leave_types key (Settings → Leave Policy). */
+export type BalanceLeaveType = string;
+
+export interface LeaveBalanceAmounts {
+  /** Available so far: carried over + adjustments + earned to date (monthly types earn each month). */
+  total: number;
+  taken: number;
+  /** total − taken; below 0 when more was taken than earned (those days were unpaid). */
+  remaining: number;
+  /** Brought from last year. */
+  carriedOver: number;
+  /** Starting balance and manual corrections by an admin (can be negative). */
+  adjusted: number;
+  /** What it will be by December: carried over + the whole year's allotment. */
+  yearTotal: number;
+}
 
 export interface LeaveBalanceRow {
   employeeId: number;
   employeeName: string;
   department: string | null;
   designation: string | null;
-  /** Missing for a type that doesn't apply to the employee (maternity for men, paternity for women). */
-  balances: Partial<Record<BalanceLeaveType, { total: number; taken: number; remaining: number }>>;
+  /** Missing for a type that doesn't apply to the employee (e.g. maternity for men). Days can be halves. */
+  balances: Partial<Record<BalanceLeaveType, LeaveBalanceAmounts>>;
   /** Days taken this year across the types shown. */
   totalTaken: number;
 }
 
 export interface LeaveBalanceReport {
   year: number;
+  /** Active types that keep a balance, in display order. */
   leaveTypes: BalanceLeaveType[];
+  /** Type key → name. */
+  leaveTypeNames: Record<string, string>;
   rows: LeaveBalanceRow[];
 }
 
@@ -54,6 +72,50 @@ export function useLeaveBalance(year: number, departmentId: number | null) {
     queryKey: reportKeys.leaveBalance(year, departmentId),
     queryFn: ({ signal }) =>
       api.get<LeaveBalanceReport>(`/analytics/leave-balance${qs({ year, departmentId })}`, { signal }),
+  });
+}
+
+// ── Monthly Leave ──
+export interface LeaveMonthlyRow {
+  employeeId: number;
+  employeeName: string;
+  department: string | null;
+  designation: string | null;
+  /** Approved leave days per month, January first (half days 0.5). */
+  months: number[];
+  /** Per month, the days taken from the balance and the unpaid ones (months = paid + unpaid). */
+  paidMonths: number[];
+  unpaidMonths: number[];
+  /** Per month, days earned and adjustments made (null for a type without a balance). */
+  earnedMonths: number[] | null;
+  adjustedMonths: number[] | null;
+  daysOff: number;
+  /** Of those, days that were unpaid. */
+  unpaid: number;
+  /** The rest are null for a type without a balance. */
+  carriedOver: number | null;
+  adjusted: number | null;
+  earned: number | null;
+  taken: number | null;
+  remaining: number | null;
+}
+
+export interface LeaveMonthlyReport {
+  year: number;
+  leaveType: string;
+  leaveTypeName: string;
+  keepsBalance: boolean;
+  /** Months that have started (12 for a past year). */
+  monthsSoFar: number;
+  leaveTypes: { key: string; name: string; keepsBalance: boolean }[];
+  rows: LeaveMonthlyRow[];
+}
+
+export function useLeaveMonthly(year: number, leaveType: string | null, departmentId: number | null) {
+  return useQuery({
+    queryKey: [...reportKeys.all, 'leave-monthly', year, leaveType, departmentId] as const,
+    queryFn: ({ signal }) =>
+      api.get<LeaveMonthlyReport>(`/analytics/leave-monthly${qs({ year, leaveType, departmentId })}`, { signal }),
   });
 }
 

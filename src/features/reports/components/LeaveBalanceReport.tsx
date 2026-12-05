@@ -2,24 +2,35 @@
 import { useMemo, useState } from 'react';
 import { errorMessage } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
-import { useLeaveBalance, type BalanceLeaveType, type LeaveBalanceRow } from '../api';
+import { useLeaveBalance, type BalanceLeaveType, type LeaveBalanceAmounts, type LeaveBalanceRow } from '../api';
 import { exportXlsx, type ReportColumn } from '../table';
 import ReportShell from './ReportShell';
 import ReportTable from './ReportTable';
 import DepartmentFilter from './DepartmentFilter';
 
-const TYPE_LABEL: Record<BalanceLeaveType, string> = {
-  sick: 'Sick',
-  bereavement: 'Bereavement',
-  maternity: 'Maternity',
-  paternity: 'Paternity',
-};
+/** Leave type name from the report ("Sick"), or a tidied key for one that's gone. */
+function typeLabel(names: Record<string, string> | undefined, type: BalanceLeaveType): string {
+  return names?.[type] ?? type.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/** "Sick leave", but "Paid Leave" stays as it is. */
+function withLeave(label: string): string {
+  return /leave$/i.test(label) ? label : `${label} leave`;
+}
+
+/** "3 taken of 9 so far (4 carried from last year, 16 by December)". */
+export function balanceNote(b: LeaveBalanceAmounts): string {
+  const extra = [b.carriedOver > 0 ? `${b.carriedOver} carried from last year` : '', b.yearTotal !== b.total ? `${b.yearTotal} by December` : '']
+    .filter(Boolean)
+    .join(', ');
+  return `${b.taken} taken of ${b.total} so far${extra ? ` (${extra})` : ''}`;
+}
 
 function remainingCell(row: LeaveBalanceRow, type: BalanceLeaveType) {
   const b = row.balances[type];
   if (!b) return <span className="text-muted" title="Doesn't apply to this employee">—</span>;
   return (
-    <span title={`${b.taken} of ${b.total} days taken`}>
+    <span title={balanceNote(b)}>
       <strong style={{ color: b.remaining <= 0 ? 'var(--color-error)' : undefined }}>{b.remaining}</strong>
       <span className="text-muted"> / {b.total}</span>
     </span>
@@ -53,22 +64,22 @@ function MyLeaveBalance() {
           const pct = b.total > 0 ? Math.max(0, Math.min(100, (b.remaining / b.total) * 100)) : 0;
           return (
             <div key={type} className="card leave-balance-card">
-              <div className="leave-balance-card-type">{TYPE_LABEL[type]} leave</div>
+              <div className="leave-balance-card-type">{withLeave(typeLabel(data?.leaveTypeNames, type))}</div>
               <div className="leave-balance-card-value">
                 <strong>{b.remaining}</strong> {b.remaining === 1 ? 'day' : 'days'} remaining
-                <span className="text-muted"> of {b.total} allocated</span>
+                <span className="text-muted"> of {b.total} available so far</span>
               </div>
               <div
                 className="leave-balance-bar"
                 role="progressbar"
-                aria-label={`${TYPE_LABEL[type]} leave remaining`}
+                aria-label={`${withLeave(typeLabel(data?.leaveTypeNames, type))} remaining`}
                 aria-valuemin={0}
                 aria-valuemax={b.total}
                 aria-valuenow={b.remaining}
               >
                 <div className={`leave-balance-bar-fill is-${balanceTone(b.remaining, b.total)}`} style={{ width: `${pct}%` }} />
               </div>
-              <div className="text-muted leave-balance-card-taken">{b.taken} taken this year</div>
+              <div className="text-muted leave-balance-card-taken">{balanceNote(b)}</div>
             </div>
           );
         })}
@@ -112,14 +123,14 @@ function TeamLeaveBalance() {
       { key: 'department', header: 'Department', value: r => r.department },
       ...types.map((t): ReportColumn<LeaveBalanceRow> => ({
         key: t,
-        header: `${TYPE_LABEL[t]} left`,
+        header: `${typeLabel(data?.leaveTypeNames, t)} left`,
         value: r => r.balances[t]?.remaining,
         render: r => remainingCell(r, t),
         format: 'number',
       })),
       { key: 'totalTaken', header: 'Total taken', value: r => r.totalTaken, format: 'number', total: true },
     ];
-  }, [data?.leaveTypes]);
+  }, [data?.leaveTypes, data?.leaveTypeNames]);
 
   // The export spells out taken / total / remaining per type — the screen packs them into one cell.
   const exportColumns = useMemo<ReportColumn<LeaveBalanceRow>[]>(() => [
@@ -127,12 +138,13 @@ function TeamLeaveBalance() {
     { key: 'designation', header: 'Designation', value: r => r.designation },
     { key: 'department', header: 'Department', value: r => r.department },
     ...(data?.leaveTypes ?? []).flatMap((t): ReportColumn<LeaveBalanceRow>[] => [
-      { key: `${t}-total`, header: `${TYPE_LABEL[t]} total`, value: r => r.balances[t]?.total },
-      { key: `${t}-taken`, header: `${TYPE_LABEL[t]} taken`, value: r => r.balances[t]?.taken },
-      { key: `${t}-left`, header: `${TYPE_LABEL[t]} left`, value: r => r.balances[t]?.remaining },
+      { key: `${t}-carried`, header: `${typeLabel(data?.leaveTypeNames, t)} carried over`, value: r => r.balances[t]?.carriedOver },
+      { key: `${t}-total`, header: `${typeLabel(data?.leaveTypeNames, t)} available so far`, value: r => r.balances[t]?.total },
+      { key: `${t}-taken`, header: `${typeLabel(data?.leaveTypeNames, t)} taken`, value: r => r.balances[t]?.taken },
+      { key: `${t}-left`, header: `${typeLabel(data?.leaveTypeNames, t)} left`, value: r => r.balances[t]?.remaining },
     ]),
     { key: 'totalTaken', header: 'Total taken', value: r => r.totalTaken },
-  ], [data?.leaveTypes]);
+  ], [data?.leaveTypes, data?.leaveTypeNames]);
 
   const rows = data?.rows ?? [];
   const years = Array.from({ length: 5 }, (_, i) => thisYear - i);
