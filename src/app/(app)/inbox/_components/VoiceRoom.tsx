@@ -47,8 +47,17 @@ function roleOf(p: { metadata?: string }) {
 
 /* ── Connection strength (Discord-style ping) ──────────────── */
 
+interface PingResult {
+  ms: number;
+  /** 'media': real WebRTC candidate-pair RTT. 'signal': the signalling
+   *  websocket's ping/pong RTT, used only when no media RTT is available —
+   *  a different (often higher, proxy-dependent) metric, so callers should
+   *  label it differently rather than present it as call quality. */
+  source: 'media' | 'signal';
+}
+
 /** Round-trip time in ms: WebRTC media path first, signalling socket as fallback. */
-async function measurePing(room: Room): Promise<number | undefined> {
+async function measurePing(room: Room): Promise<PingResult | undefined> {
   const tracks = [
     ...room.localParticipant.trackPublications.values(),
     ...[...room.remoteParticipants.values()].flatMap(p => [...p.trackPublications.values()]),
@@ -58,16 +67,18 @@ async function measurePing(room: Room): Promise<number | undefined> {
       const report = await track!.getRTCStatsReport();
       let rtt: number | undefined;
       report?.forEach((s: any) => {
-        if (s.type === 'candidate-pair' && s.nominated && typeof s.currentRoundTripTime === 'number') {
+        // "succeeded" (not just "nominated") excludes stale/backup pairs left
+        // over from ICE negotiation — only the pair actually carrying traffic.
+        if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded' && typeof s.currentRoundTripTime === 'number') {
           rtt = s.currentRoundTripTime * 1000;
         }
       });
-      if (rtt !== undefined) return Math.round(rtt);
+      if (rtt !== undefined) return { ms: Math.round(rtt), source: 'media' };
     } catch { /* try the next track */ }
   }
   // No media flowing (e.g. alone + muted): use the signal client's ping/pong RTT.
   const signalRtt = (room as any).engine?.client?.rtt;
-  return typeof signalRtt === 'number' && signalRtt > 0 ? Math.round(signalRtt) : undefined;
+  return typeof signalRtt === 'number' && signalRtt > 0 ? { ms: Math.round(signalRtt), source: 'signal' } : undefined;
 }
 
 /** 0-3 bars, like Discord's connection icon. */
@@ -276,7 +287,9 @@ export function VoiceRoom({
   const [cameraDenied, setCameraDenied]         = useState(false);
   const [localLevel, setLocalLevel]             = useState(0);  // 0-1 RMS
   const [screenShareFullScreen, setScreenShareFullScreen] = useState<boolean>(false)
-  const [ping, setPing]                         = useState<number | undefined>(undefined);
+  const [ping, setPing]                         = useState<PingResult | undefined>(undefined);
+  /** Spotlighted participant (click a tile to pin/unpin), Discord/Zoom-style. */
+  const [pinnedIdentity, setPinnedIdentity]     = useState<string | null>(null);
 
   const localCameraOn = participants.find(p => p.isLocal)?.isCameraOn ?? false;
 
@@ -630,6 +643,14 @@ export function VoiceRoom({
 
   useEffect(() => { if (raisedQueue.length === 0) setHandsOpen(false); }, [raisedQueue.length]);
 
+  /* ── Pin/spotlight ───────────────────────────────────────── */
+  useEffect(() => {
+    if (pinnedIdentity && !participants.some(p => p.identity === pinnedIdentity)) {
+      setPinnedIdentity(null); // the pinned participant left
+    }
+  }, [participants, pinnedIdentity]);
+  const togglePin = (identity: string) => setPinnedIdentity(prev => (prev === identity ? null : identity));
+
   /* ── Camera toggle ──────────────────────────────────────── */
   async function toggleCamera() {
     const room = roomRef.current;
@@ -835,19 +856,30 @@ export function VoiceRoom({
         document.body,
       )}
 
-      {/* Participants grid */}
+      {/* Participants grid — pinned participant (if any) sorts first and renders larger */}
       {participants.length > 0 && (
         <div className="flex flex-wrap justify-center gap-3">
-          {participants.map((p) => {
+          {[...participants].sort((a, b) =>
+            a.identity === pinnedIdentity ? -1 : b.identity === pinnedIdentity ? 1 : 0
+          ).map((p) => {
             const speaking = p.isSpeaking && !p.isMicMuted;
             const lvl = p.audioLevel ?? 0;
             const scalePct = Math.round(lvl * 100);
             const showVideo = !!p.isCameraOn && !!p.videoTrack;
+            const isPinned = p.identity === pinnedIdentity;
             return (
               <div
                 key={p.identity}
-                className={`relative flex aspect-video w-60 max-w-full items-center justify-center overflow-hidden rounded-lg bg-[#2b2d31] ring-[3px] transition-shadow max-sm:w-full ${
-                  speaking ? 'ring-[#23a55a]' : p.handRaisedAt ? 'ring-[#f0b232]' : 'ring-transparent'
+                role="button"
+                tabIndex={0}
+                aria-pressed={isPinned}
+                onClick={() => togglePin(p.identity)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togglePin(p.identity); } }}
+                title={isPinned ? 'Click to unpin' : 'Click to pin'}
+                className={`relative flex aspect-video max-w-full cursor-pointer items-center justify-center overflow-hidden rounded-lg bg-[#2b2d31] ring-[3px] transition-shadow hover:ring-white/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white max-sm:w-full ${
+                  isPinned ? 'w-full sm:w-[560px]' : 'w-60'
+                } ${
+                  speaking ? 'ring-[#23a55a]' : p.handRaisedAt ? 'ring-[#f0b232]' : isPinned ? 'ring-white/60' : 'ring-transparent'
                 }`}
               >
                 {showVideo ? (
@@ -885,6 +917,9 @@ export function VoiceRoom({
 
                 {/* Status icons, top-right */}
                 <div className="absolute right-2 top-2 flex gap-1">
+                  {isPinned && (
+                    <span className="flex h-6 items-center rounded bg-black/60 px-1.5 text-[10px] font-bold uppercase text-white" title="Pinned">📌</span>
+                  )}
                   {p.isScreenSharing && (
                     <span className="flex h-6 items-center rounded bg-[#f23f43] px-1.5 text-[10px] font-bold uppercase text-white" title="Sharing screen">Live</span>
                   )}
@@ -899,8 +934,8 @@ export function VoiceRoom({
                 <div className="absolute bottom-2 left-2 flex max-w-[calc(100%-16px)] items-center gap-1.5 rounded bg-black/60 px-2 py-0.5 text-xs font-medium text-white">
                   <SignalBars
                     size={10}
-                    bars={barsFor(p.isLocal ? ping : undefined, p.connectionQuality)}
-                    title={p.isLocal && ping !== undefined ? `Ping: ${ping} ms` : QUALITY_LABEL[p.connectionQuality ?? ''] ?? 'Connection quality unknown'}
+                    bars={barsFor(p.isLocal ? ping?.ms : undefined, p.connectionQuality)}
+                    title={p.isLocal && ping ? `Ping: ${ping.ms} ms${ping.source === 'signal' ? ' (signalling estimate, not media)' : ''}` : QUALITY_LABEL[p.connectionQuality ?? ''] ?? 'Connection quality unknown'}
                   />
                   <span className="truncate">{p.name}{p.isLocal ? ' (you)' : ''}</span>
                   {speaking && (
@@ -1011,11 +1046,11 @@ export function VoiceRoom({
         {connState === ConnectionState.Connected && (
           <div
             className="ml-1 flex h-8 items-center gap-1.5 rounded-full bg-[#2b2d31] px-3 text-xs font-medium"
-            style={{ color: BAR_COLORS[barsFor(ping, localP?.connectionQuality)] }}
-            title={`Voice connected${ping !== undefined ? ` · ${ping} ms` : ''}${localP?.connectionQuality ? ` · ${QUALITY_LABEL[localP.connectionQuality] ?? ''}` : ''}`}
+            style={{ color: BAR_COLORS[barsFor(ping?.ms, localP?.connectionQuality)] }}
+            title={`Voice connected${ping ? ` · ${ping.ms} ms${ping.source === 'signal' ? ' (signalling estimate, not media)' : ''}` : ''}${localP?.connectionQuality ? ` · ${QUALITY_LABEL[localP.connectionQuality] ?? ''}` : ''}`}
           >
-            <SignalBars bars={barsFor(ping, localP?.connectionQuality)} title="" />
-            {ping !== undefined ? `${ping} ms` : '— ms'}
+            <SignalBars bars={barsFor(ping?.ms, localP?.connectionQuality)} title="" />
+            {ping ? `${ping.ms} ms${ping.source === 'signal' ? '*' : ''}` : '— ms'}
           </div>
         )}
 
