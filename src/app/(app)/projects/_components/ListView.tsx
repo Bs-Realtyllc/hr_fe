@@ -19,6 +19,7 @@ function formatDate(dateStr: string | null) {
 // of columns — no separate fetch, no separate grouping logic.
 export default function ListView({
   issues, groupBy, members, employees, canWrite, onCardClick, onQuickUpdate,
+  selectedIds, onToggleSelect,
 }: {
   issues: Issue[];
   groupBy: GroupByField;
@@ -27,6 +28,9 @@ export default function ListView({
   canWrite: boolean;
   onCardClick: (issueId: number) => void;
   onQuickUpdate: (issueId: number, patch: Record<string, unknown>) => void;
+  /** Checkbox state for bulk actions — omitted entirely for a viewer, who has no write access to act on a selection. */
+  selectedIds?: Set<number>;
+  onToggleSelect?: (issueId: number) => void;
 }) {
   const buckets = bucketsFor(groupBy, members, issues);
 
@@ -55,9 +59,19 @@ export default function ListView({
                     padding: '10px 16px',
                     cursor: 'pointer',
                     borderBottom: idx < rows.length - 1 ? '1px solid var(--color-border)' : 'none',
+                    background: selectedIds?.has(issue.id) ? 'var(--color-primary-light)' : undefined,
                   }}
                 >
                   <div className="flex items-center gap-3" style={{ minWidth: 0 }}>
+                    {canWrite && onToggleSelect && (
+                      <input
+                        type="checkbox"
+                        checked={selectedIds?.has(issue.id) ?? false}
+                        onClick={stop}
+                        onChange={() => onToggleSelect(issue.id)}
+                        style={{ flexShrink: 0, cursor: 'pointer' }}
+                      />
+                    )}
                     <span className="text-muted" style={{ fontSize: 11, fontWeight: 600, flexShrink: 0 }}>{issue.issue_key}</span>
                     <span style={{ fontSize: 13, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {issue.title}

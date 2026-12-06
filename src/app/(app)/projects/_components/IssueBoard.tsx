@@ -45,6 +45,8 @@ export default function IssueBoard({
   const [viewMode, setViewMode] = useState<ViewMode>('board');
   const [selectedIssueId, setSelectedIssueId] = useState<number | null>(initialIssueId ?? null);
   const [filters, setFilters] = useState<FiltersType>(EMPTY_FILTERS);
+  const [search, setSearch] = useState('');
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
 
   const load = useCallback(async () => {
     try {
@@ -67,6 +69,24 @@ export default function IssueBoard({
     setLoading(true);
     load();
   }, [load]);
+
+  // Drop any selected issue that a filter/search change just hid — otherwise
+  // a bulk action could silently touch rows the user can no longer see.
+  useEffect(() => {
+    const q = search.trim().toLowerCase();
+    const visibleIds = new Set(
+      applyFilters(issues, filters)
+        .filter(i => !q || i.title.toLowerCase().includes(q) || i.issue_key.toLowerCase().includes(q))
+        .map(i => i.id)
+    );
+    setSelectedIds(prev => {
+      const next = new Set([...prev].filter(id => visibleIds.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+    // Reacts only to filters/search narrowing the visible set, not to every
+    // issue mutation — issues/applyFilters are read fresh each run regardless.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filters, search]);
 
   async function addLabel(e: React.FormEvent) {
     e.preventDefault();
@@ -97,7 +117,8 @@ export default function IssueBoard({
   // either way, this just avoids a round-trip to find that out.
   async function quickUpdate(issueId: number, patch: Record<string, unknown>) {
     if (!canWrite) return;
-    const prevIssues = issues;
+    const prevIssue = issues.find(i => i.id === issueId);
+    if (!prevIssue) return;
     if ('assignee_id' in patch) {
       const emp = employees.find(e => String(e.id) === String(patch.assignee_id));
       (patch as any).assignee_name = emp?.name ?? null;
@@ -106,7 +127,10 @@ export default function IssueBoard({
     try {
       await api.put(`/projects/${projectId}/issues/${issueId}`, patch);
     } catch (err) {
-      setIssues(prevIssues);
+      // Revert only this issue — a bulk action fires one of these per
+      // selected row, and reverting the whole list here would undo every
+      // other row's already-successful update just because one PUT failed.
+      setIssues(prev => prev.map(i => (i.id === issueId ? prevIssue : i)));
       showToast('error', (err as Error).message);
     }
   }
@@ -115,13 +139,33 @@ export default function IssueBoard({
     await quickUpdate(issueId, { ...patchForBucket(groupBy, bucketKey), sort_order: newIndex });
   }
 
+  function toggleSelect(issueId: number) {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(issueId)) next.delete(issueId);
+      else next.add(issueId);
+      return next;
+    });
+  }
+
+  // Same per-issue PUT as every chip select, just looped over the current
+  // selection — there's no bulk endpoint, so N issues means N requests.
+  async function bulkUpdate(patch: Record<string, unknown>) {
+    const ids = [...selectedIds];
+    await Promise.all(ids.map(id => quickUpdate(id, patch)));
+    setSelectedIds(new Set());
+  }
+
   const selectedIssue = selectedIssueId ? issues.find(i => i.id === selectedIssueId) ?? null : null;
 
   if (loading) return <p className="text-muted text-sm">Loading issues…</p>;
   if (error) return <p className="text-sm" style={{ color: 'var(--color-error)' }}>{error}</p>;
 
   const isTruncated = totalIssueCount != null && totalIssueCount > issues.length;
-  const visibleIssues = applyFilters(issues, filters);
+  const q = search.trim().toLowerCase();
+  const visibleIssues = applyFilters(issues, filters).filter(
+    i => !q || i.title.toLowerCase().includes(q) || i.issue_key.toLowerCase().includes(q)
+  );
   const isFiltered = visibleIssues.length !== issues.length;
 
   return (
@@ -131,28 +175,12 @@ export default function IssueBoard({
           Showing the first {issues.length} of {totalIssueCount} issues. Older or lower-priority issues are hidden — contact an admin if you need to see the rest.
         </p>
       )}
-      <div className="flex justify-between items-center" style={{ marginBottom: 14 }}>
-        <div className="flex items-center gap-3">
-          <p className="text-muted text-sm">
-            {isFiltered
-              ? `${visibleIssues.length} of ${issues.length} issues`
-              : isTruncated ? `${issues.length} of ${totalIssueCount} issues` : `${issues.length} ${issues.length === 1 ? 'issue' : 'issues'}`}
-          </p>
-          <IssueFilters filters={filters} onChange={setFilters} members={members} labels={labels} modules={modules} />
-          <PillTabs
-            options={GROUP_BY_OPTIONS.map(o => ({ value: o.value, label: `Group by ${o.label}` }))}
-            value={groupBy}
-            onChange={v => setGroupBy(v as GroupByField)}
-          />
-          <PillTabs
-            options={[
-              { value: 'board', label: 'Board', icon: <LayoutGrid size={14} /> },
-              { value: 'list', label: 'List', icon: <ListIcon size={14} /> },
-            ]}
-            value={viewMode}
-            onChange={v => setViewMode(v as ViewMode)}
-          />
-        </div>
+      <div className="flex justify-between items-center" style={{ marginBottom: 10 }}>
+        <p className="text-muted text-sm">
+          {isFiltered
+            ? `${visibleIssues.length} of ${issues.length} issues`
+            : isTruncated ? `${issues.length} of ${totalIssueCount} issues` : `${issues.length} ${issues.length === 1 ? 'issue' : 'issues'}`}
+        </p>
         <div className="flex gap-2">
           {isAdmin && (
             <Button variant="secondary" size="xs" onClick={() => setShowLabelModal(true)} leftIcon={<Tag size={14} />}>
@@ -166,6 +194,49 @@ export default function IssueBoard({
           )}
         </div>
       </div>
+      <div className="flex items-center gap-2" style={{ marginBottom: 14, flexWrap: 'wrap', rowGap: 8 }}>
+        <input
+          className="form-input"
+          style={{ maxWidth: 200, fontSize: 12, padding: '4px 10px' }}
+          placeholder="Search issues…"
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+        />
+        <IssueFilters filters={filters} onChange={setFilters} members={members} labels={labels} modules={modules} />
+        <span style={{ width: 1, height: 20, background: 'var(--color-border)' }} />
+        <PillTabs
+          options={GROUP_BY_OPTIONS.map(o => ({ value: o.value, label: `Group by ${o.label}` }))}
+          value={groupBy}
+          onChange={v => setGroupBy(v as GroupByField)}
+        />
+        <PillTabs
+          options={[
+            { value: 'board', label: 'Board', icon: <LayoutGrid size={14} /> },
+            { value: 'list', label: 'List', icon: <ListIcon size={14} /> },
+          ]}
+          value={viewMode}
+          onChange={v => setViewMode(v as ViewMode)}
+        />
+      </div>
+
+      {viewMode === 'list' && canWrite && selectedIds.size > 0 && (
+        <div
+          className="flex items-center gap-3 card"
+          style={{ padding: '8px 14px', marginBottom: 10, background: 'var(--color-primary-light)' }}
+        >
+          <span style={{ fontSize: 12, fontWeight: 600 }}>{selectedIds.size} selected</span>
+          <Button variant="secondary" size="xs" onClick={() => bulkUpdate({ status: 'in_progress' })}>Mark In Progress</Button>
+          <Button variant="secondary" size="xs" onClick={() => bulkUpdate({ status: 'done' })}>Mark Done</Button>
+          <Button variant="secondary" size="xs" onClick={() => bulkUpdate({ status: 'cancelled' })}>Cancel</Button>
+          <button
+            type="button"
+            onClick={() => setSelectedIds(new Set())}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text-muted)', fontSize: 12, marginLeft: 'auto' }}
+          >
+            Clear
+          </button>
+        </div>
+      )}
 
       {viewMode === 'board' ? (
         <KanbanView
@@ -187,6 +258,8 @@ export default function IssueBoard({
           canWrite={canWrite}
           onCardClick={setSelectedIssueId}
           onQuickUpdate={quickUpdate}
+          selectedIds={selectedIds}
+          onToggleSelect={toggleSelect}
         />
       )}
 
