@@ -4,6 +4,7 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { api } from '@/lib/api';
 import PillTabs from '@/components/ui/PillTabs';
 import { showToast } from '@/lib/toast';
+import PayRunSetupTab from '@/features/payroll/PayRunSetupTab';
 
 interface PayrollRow {
   id: number;
@@ -64,7 +65,7 @@ const MONTH_LABELS = [
 export default function PayrollPage() {
   const { isAdmin, isPrivileged } = usePermissions();
 
-  const [tab, setTab] = useState<'salaries' | 'taxes' | 'adjustments'>('salaries');
+  const [tab, setTab] = useState<'salaries' | 'taxes' | 'adjustments' | 'setup'>('salaries');
 
   /* ── Salaries state ──────────────────────────────────────────────────── */
   const [rows, setRows]         = useState<PayrollRow[]>([]);
@@ -237,9 +238,12 @@ export default function PayrollPage() {
             { value: 'salaries',    label: 'Salaries' },
             { value: 'taxes',       label: 'Taxes' },
             { value: 'adjustments', label: 'Overtime & Adjustments' },
+            ...(isAdmin ? [{ value: 'setup', label: 'Pay Run Setup' }] : []),
           ]}
         />
       </div>
+
+      {tab === 'setup' && isAdmin && <PayRunSetupTab canEdit={isAdmin} />}
 
       {tab === 'salaries' && (
         <>

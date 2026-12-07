@@ -20,6 +20,8 @@ interface Leave {
   end_date: string;
   reason: string;
   status: 'pending' | 'approved' | 'rejected';
+  /** Set on approval: 'unpaid' when the request exceeded the remaining balance. */
+  pay_type?: 'paid' | 'unpaid';
   reviewer_name?: string;
 }
 
@@ -65,7 +67,7 @@ function todayDateInput() {
 const LEAVE_COLORS: Record<string, string> = {
   sick: 'var(--color-warning)', bereavement: 'var(--color-error)',
   maternity: 'var(--color-accent)', paternity: 'var(--color-info)',
-  // legacy types — no longer offered on new requests, kept so old records still render correctly
+  // casual/annual: offered again since pay runs (6 and 18 days a year; beyond that → unpaid)
   casual: 'var(--color-info)', annual: 'var(--color-accent)',
 };
 
@@ -248,6 +250,9 @@ export default function LeavesPage() {
                       <span className="badge" style={{ background: `${LEAVE_COLORS[l.leave_type]}22`, color: LEAVE_COLORS[l.leave_type], fontWeight: 600, textTransform: 'capitalize' }}>
                         {l.leave_type}
                       </span>
+                      {l.pay_type === 'unpaid' && (
+                    <span className="badge badge-error" style={{ marginLeft: 6 }} title="Exceeded the leave balance: these days are deducted from salary">Unpaid</span>
+                  )}
                     </td>
                     <td>
                       <div className="text-sm">{new Date(l.start_date).toLocaleDateString()}</div>
@@ -330,6 +335,9 @@ export default function LeavesPage() {
                   <span className="badge" style={{ background: `${LEAVE_COLORS[l.leave_type]}22`, color: LEAVE_COLORS[l.leave_type], fontWeight: 600, textTransform: 'capitalize' }}>
                     {l.leave_type}
                   </span>
+                  {l.pay_type === 'unpaid' && (
+                    <span className="badge badge-error" style={{ marginLeft: 6 }} title="Exceeded the leave balance: these days are deducted from salary">Unpaid</span>
+                  )}
                 </div>
 
                 {l.reason && (
@@ -388,6 +396,8 @@ export default function LeavesPage() {
                   <option value="bereavement">Bereavement</option>
                   <option value="maternity">Maternity</option>
                   <option value="paternity">Paternity</option>
+                  <option value="casual">Casual</option>
+                  <option value="annual">Annual</option>
                 </select>
               </div>
               <div className="form-group">
@@ -474,6 +484,8 @@ export default function LeavesPage() {
                   <option value="bereavement">Bereavement</option>
                   <option value="maternity">Maternity</option>
                   <option value="paternity">Paternity</option>
+                  <option value="casual">Casual</option>
+                  <option value="annual">Annual</option>
                 </select>
               </div>
               <div className="form-group">

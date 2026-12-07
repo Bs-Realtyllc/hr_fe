@@ -5,6 +5,7 @@ import {
   canApprove,
   isAdmin,
   isPrivileged,
+  managesPayroll,
   tracksAttendance,
 } from '@/lib/permissions';
 
@@ -19,6 +20,7 @@ export function usePermissions() {
     isAdmin: isAdmin(user),
     isPrivileged: isPrivileged(user),
     tracksAttendance: tracksAttendance(user),
+    managesPayroll: managesPayroll(user),
     canApprove: (ownerId: number | null | undefined) => canApprove(user, ownerId),
     canAccessRoute: (path: string) => canAccessRoute(user, path),
   };
