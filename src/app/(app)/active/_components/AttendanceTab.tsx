@@ -202,6 +202,7 @@ export default function AttendancePage() {
 
     try {
       const res: any = await api.get(`/clock/attendance?${params}`);
+      console.log('Attendance', res.data)
       setRecords(res.data);
       setPagination(res.pagination);
     } finally {
@@ -217,7 +218,7 @@ export default function AttendancePage() {
   // same cadence as ActiveTab's own roster poll.
   useEffect(() => {
     const id = setInterval(() => {
-      fetchAttendance(true).catch(() => {});
+      fetchAttendance(true).catch(() => { });
     }, 30000);
     return () => clearInterval(id);
   }, [fetchAttendance]);
@@ -231,7 +232,7 @@ export default function AttendancePage() {
     const wsUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:6002/api').replace(/\/api$/, '');
     const socket: Socket = io(wsUrl, { path: '/ws/inbox', auth: { token }, transports: ['websocket'] });
     socket.on('clock:sync', () => {
-      fetchAttendance(true).catch(() => {});
+      fetchAttendance(true).catch(() => { });
     });
     return () => {
       socket.disconnect();
@@ -302,43 +303,43 @@ export default function AttendancePage() {
 
       <div className="card">
         <div className="table-wrap">
-        <table className="attendance-table">
-          <thead>
-            <tr>
-              <th>Employee</th>
-              <th>Date</th>
-              <th className="attendance-clockin-header">Clock In</th>
-              <th className="attendance-clockout-header">Clock Out</th>
-              <th className="attendance-pause-header">Pauses</th>
-              <th className="attendance-source-header">Source</th>
-              <th className="attendance-total-header">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading && (
-              <tr><td colSpan={7} className="attendance-empty">Loading…</td></tr>
-            )}
-
-            {!loading && records.length === 0 && (
-              <tr><td colSpan={7} className="attendance-empty">No attendance records match these filters.</td></tr>
-            )}
-
-            {!loading && records.map((r) => (
-              <tr key={r.clockId}>
-                <td className="attendance-name-cell">{r.name}</td>
-                <td>{formatDate(r.clockDate)}</td>
-                <td>
-                  <PauseExpandButton r={r} expanded={expandedPauses.has(r.clockId)} onToggle={() => togglePauses(r.clockId)} />
-                  <ClockIn r={r} />
-                </td>
-                <td><ClockOut r={r} /></td>
-                <td><Pauses r={r} expanded={expandedPauses.has(r.clockId)} /></td>
-                <td><Source r={r} onOpen={() => setDiaryTarget({ employeeId: r.employeeId, name: r.name, date: r.clockDate, clockId: r.clockId })} /></td>
-                <td className="attendance-total-cell">{formatDuration(r.totalClockInDuration)}</td>
+          <table className="attendance-table">
+            <thead>
+              <tr>
+                <th>Employee</th>
+                <th>Date</th>
+                <th className="attendance-clockin-header">Clock In</th>
+                <th className="attendance-clockout-header">Clock Out</th>
+                <th className="attendance-pause-header">Pauses</th>
+                <th className="attendance-source-header">Source</th>
+                <th className="attendance-total-header">Total</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {loading && (
+                <tr><td colSpan={7} className="attendance-empty">Loading…</td></tr>
+              )}
+
+              {!loading && records.length === 0 && (
+                <tr><td colSpan={7} className="attendance-empty">No attendance records match these filters.</td></tr>
+              )}
+
+              {!loading && records.map((r) => (
+                <tr key={r.clockId}>
+                  <td className="attendance-name-cell">{r.name}</td>
+                  <td>{formatDate(r.clockDate)}</td>
+                  <td>
+                    <PauseExpandButton r={r} expanded={expandedPauses.has(r.clockId)} onToggle={() => togglePauses(r.clockId)} />
+                    <ClockIn r={r} />
+                  </td>
+                  <td><ClockOut r={r} /></td>
+                  <td><Pauses r={r} expanded={expandedPauses.has(r.clockId)} /></td>
+                  <td><Source r={r} onOpen={() => setDiaryTarget({ employeeId: r.employeeId, name: r.name, date: r.clockDate, clockId: r.clockId })} /></td>
+                  <td className="attendance-total-cell">{formatDuration(r.totalClockInDuration)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
 
         {/* Small-screen replacement for the table above (see .row-cards in table.css). */}

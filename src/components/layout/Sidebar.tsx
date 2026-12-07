@@ -53,7 +53,7 @@ const allNav: { section: string; items: NavItem[] }[] = [
   {
     section: 'My Work',
     items: [
-      { href: '/active', label: 'Attendance', icon: 'calendar-check-02.svg', roles: ['employee', 'intern',] as Role[] },
+      { href: '/attendance', label: 'Attendance', icon: 'calendar-check-02.svg', roles: ['employee', 'intern',] as Role[] },
       { href: '/standups', label: 'Standups', icon: 'message-square-01.svg', roles: ['employee', 'intern'] as Role[] },
       { href: '/calendar', label: 'Calendar', icon: 'calendar.svg', roles: ['employee', 'intern',] as Role[] },
       { href: '/projects', label: 'Projects', icon: 'briefcase-02.svg', roles: ['employee', 'intern'] as Role[] },

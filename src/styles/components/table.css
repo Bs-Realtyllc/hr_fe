@@ -1,24 +1,25 @@
 /* ── Tables ── */
-.table-wrap { overflow-x: auto; }
+.table-wrap {
+  overflow-x: auto;
+}
 
 table {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 13.5px;
+  /* font-size: 13.5px; */
 }
 
 /* Source: Figma — Job Portal (node 357:3141, table heading bar) */
 thead th {
-  background: var(--gray-light-hover);
-  padding: var(--space-16);
+  padding: 8px 12px 8px 12px;
   text-align: left;
-  font-family: var(--font-body);
-  font-weight: 500;
-  color: var(--gray-dark);
-  font-size: 1rem;
-  line-height: 1.5rem;
-  border-bottom: none;
+  font-weight: 600;
+  color: var(--gray-dark-active);
+  font-size: 14px;
+  line-height: 20px;
+  /* border: 1px soid red; */
+  /* margin-bottom: 10px; */
 }
 thead th:first-child {
   border-top-left-radius: var(--radius-md);
@@ -33,16 +34,27 @@ thead th:last-child {
 
 /* Source: Figma — Job Portal (node 357:3155, table row/cell content) */
 tbody td {
-  padding: var(--space-16);
-  font-family: var(--font-body);
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-  font-weight: 400;
-  color: var(--color-text-body);
+  padding: 16px 20px;
+  /* font-family: var(--font-body); */
+  /* font-size: 0.875rem; */
+  /* line-height: 1.25rem; */
+  /* font-weight: 400; */
+  /* color: var(--color-text-body); */
   border-bottom: 1px solid var(--gray-light-hover);
 }
-
-tbody tr:hover td { background: var(--color-bg); }
+tbody td:first-child {
+  border-top-left-radius: var(--radius-md);
+  border-bottom-left-radius: var(--radius-md);
+  padding-left: var(--space-24);
+}
+tbody td:last-child {
+  border-top-right-radius: var(--radius-md);
+  border-bottom-right-radius: var(--radius-md);
+  padding-right: var(--space-24);
+}
+tbody tr:hover td {
+  background: var(--blue-sky-light);
+}
 
 /* Two-line cell (e.g. name + email/designation) */
 .cell-title {
@@ -70,7 +82,12 @@ tbody tr:hover td { background: var(--color-bg); }
   align-items: center;
   gap: var(--space-8);
 }
-.status-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
 .status-dot-label {
   font-family: var(--font-body);
   font-size: 0.875rem;
@@ -96,8 +113,13 @@ tbody tr:hover td { background: var(--color-bg); }
   text-decoration: none;
   cursor: pointer;
 }
-.doc-chip .icon-mask { width: 20px; height: 20px; }
-tbody tr:last-child td { border-bottom: none; }
+.doc-chip .icon-mask {
+  width: 20px;
+  height: 20px;
+}
+tbody tr:last-child td {
+  border-bottom: none;
+}
 
 /* ── Mobile row-cards (table replacement below 1120px) ──
    Pages render both .table-wrap and .row-cards from the same data;
@@ -106,10 +128,14 @@ tbody tr:last-child td { border-bottom: none; }
    table needs to switch to stacked cards exactly when the sidebar goes
    away, so tablet widths never get the full desktop grid squeezed
    against a fixed 240px sidebar. */
-.row-cards { display: none; }
+.row-cards {
+  display: none;
+}
 
 @media (max-width: 1120px) {
-  .table-wrap { display: none; }
+  .table-wrap {
+    display: none;
+  }
 
   .row-cards {
     display: flex;
