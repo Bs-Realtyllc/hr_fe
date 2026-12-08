@@ -20,6 +20,10 @@ export function setAuth(token: string, user: AuthUser): void {
   localStorage.setItem('hr_user', JSON.stringify(user));
 }
 
+export function updateUser(user: AuthUser): void {
+  localStorage.setItem('hr_user', JSON.stringify(user));
+}
+
 export function clearAuth(): void {
   localStorage.removeItem('hr_token');
   localStorage.removeItem('hr_user');

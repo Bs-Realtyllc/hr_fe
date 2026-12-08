@@ -298,6 +298,17 @@ const Page = () => {
     }
   };
 
+  // Public onboarding form for the selected tab, e.g. https://<host>/onboard/intern.
+  const handleCopyFormLink = async () => {
+    const link = `${window.location.origin}/onboard/${layoutType}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      showToast("success", `Copied ${layoutType} form link.`);
+    } catch {
+      showToast("error", "Could not copy the link.");
+    }
+  };
+
   const handleUploadTemplate = async () => {
     if (!templateFile) return;
     setTemplateBusy(true);
@@ -350,14 +361,19 @@ const Page = () => {
           value={layoutType}
           onChange={(v) => setLayoutType(v as FormLayoutType)}
         />
-        <Button
-          variant="primary"
-          size="small"
-          onClick={handleSave}
-          disabled={layoutLoading || saving}
-        >
-          {saving ? "Saving…" : "Save"}
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" size="small" onClick={handleCopyFormLink}>
+            Copy link to form
+          </Button>
+          <Button
+            variant="primary"
+            size="small"
+            onClick={handleSave}
+            disabled={layoutLoading || saving}
+          >
+            {saving ? "Saving…" : "Save"}
+          </Button>
+        </div>
       </div>
       {/* 
       <div className="card mb-4">
