@@ -9,6 +9,9 @@ import {
   Track,
   ConnectionState,
   ConnectionQuality,
+  VideoPresets,
+  ScreenSharePresets,
+  createAudioAnalyser,
   type RemoteTrackPublication,
   type RemoteParticipant,
   type VideoTrack,
@@ -49,36 +52,99 @@ function roleOf(p: { metadata?: string }) {
 
 interface PingResult {
   ms: number;
-  /** 'media': real WebRTC candidate-pair RTT. 'signal': the signalling
-   *  websocket's ping/pong RTT, used only when no media RTT is available —
-   *  a different (often higher, proxy-dependent) metric, so callers should
+  /** 'media': WebRTC round-trip time to the LiveKit server. 'signal': the
+   *  signalling websocket's ping/pong RTT, used only when no media RTT is
+   *  available. It is timed in JavaScript, so a busy tab inflates it; callers
    *  label it differently rather than present it as call quality. */
   source: 'media' | 'signal';
+  /** True when media goes through a TURN relay, and `protocol` says whether
+   *  over UDP or TCP. TCP/relay paths add real latency, so the tooltip shows them. */
+  relayed?: boolean;
+  protocol?: string;
 }
 
-/** Round-trip time in ms: WebRTC media path first, signalling socket as fallback. */
-async function measurePing(room: Room): Promise<PingResult | undefined> {
-  const tracks = [
-    ...room.localParticipant.trackPublications.values(),
-    ...[...room.remoteParticipants.values()].flatMap(p => [...p.trackPublications.values()]),
-  ].map(pub => pub.track).filter(Boolean);
-  for (const track of tracks) {
-    try {
-      const report = await track!.getRTCStatsReport();
-      let rtt: number | undefined;
-      report?.forEach((s: any) => {
-        // "succeeded" (not just "nominated") excludes stale/backup pairs left
-        // over from ICE negotiation — only the pair actually carrying traffic.
-        if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded' && typeof s.currentRoundTripTime === 'number') {
-          rtt = s.currentRoundTripTime * 1000;
-        }
-      });
-      if (rtt !== undefined) return { ms: Math.round(rtt), source: 'media' };
-    } catch { /* try the next track */ }
+interface RttSample { ms: number; relayed?: boolean; protocol?: string }
+
+/** RTT of the candidate pair the transport is actually using, from one peer connection's stats. */
+function rttFromReport(report: RTCStatsReport): RttSample | undefined {
+  const stats = new Map<string, any>();
+  report.forEach((s: any) => stats.set(s.id, s));
+
+  // The transport names its selected pair. Older browsers that don't report
+  // selectedCandidatePairId fall back to a nominated, succeeded pair, taking
+  // the one that sent data most recently, not just the last one listed.
+  let pair: any;
+  stats.forEach(s => {
+    if (s.type === 'transport' && s.selectedCandidatePairId) pair = stats.get(s.selectedCandidatePairId);
+  });
+  if (!pair) {
+    stats.forEach(s => {
+      if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded'
+        && (!pair || (s.lastPacketSentTimestamp ?? 0) > (pair.lastPacketSentTimestamp ?? 0))) pair = s;
+    });
   }
+
+  // Prefer the STUN check RTT on the selected pair; if the browser hasn't
+  // measured one yet, use the RTCP RTT the server reports for our outgoing stream.
+  let seconds: number | undefined = typeof pair?.currentRoundTripTime === 'number' ? pair.currentRoundTripTime : undefined;
+  if (seconds === undefined) {
+    stats.forEach(s => {
+      if (s.type === 'remote-inbound-rtp' && typeof s.roundTripTime === 'number') seconds = s.roundTripTime;
+    });
+  }
+  if (seconds === undefined) return undefined;
+
+  const local = pair ? stats.get(pair.localCandidateId) : undefined;
+  return {
+    ms: seconds * 1000,
+    relayed: local?.candidateType === 'relay',
+    protocol: local?.relayProtocol ?? local?.protocol,
+  };
+}
+
+/** Round-trip time in ms: WebRTC media path first, signalling socket as fallback.
+ *  Reads one track from each peer connection (publisher = our upload,
+ *  subscriber = our download) and reports the lower of the two. A one-off
+ *  slow STUN check shouldn't paint the whole connection as bad. */
+async function measurePing(room: Room): Promise<PingResult | undefined> {
+  const firstTrack = (pubs: Iterable<{ track?: Track }>) => {
+    for (const pub of pubs) if (pub.track) return pub.track;
+    return undefined;
+  };
+  const candidates = [
+    firstTrack(room.localParticipant.trackPublications.values()),
+    firstTrack([...room.remoteParticipants.values()].flatMap(p => [...p.trackPublications.values()])),
+  ].filter(Boolean) as Track[];
+
+  let best: RttSample | undefined;
+  for (const track of candidates) {
+    try {
+      const report = await track.getRTCStatsReport();
+      const sample = report ? rttFromReport(report) : undefined;
+      if (sample && (!best || sample.ms < best.ms)) best = sample;
+    } catch { /* try the next one */ }
+  }
+  if (best) return { ms: best.ms, source: 'media', relayed: best.relayed, protocol: best.protocol };
+
   // No media flowing (e.g. alone + muted): use the signal client's ping/pong RTT.
   const signalRtt = (room as any).engine?.client?.rtt;
-  return typeof signalRtt === 'number' && signalRtt > 0 ? { ms: Math.round(signalRtt), source: 'signal' } : undefined;
+  return typeof signalRtt === 'number' && signalRtt > 0 ? { ms: signalRtt, source: 'signal' } : undefined;
+}
+
+/** Median of the last few readings, so one slow sample doesn't flip the bars to red. */
+const PING_WINDOW = 5;
+function smoothPing(history: number[], next: number): number {
+  history.push(next);
+  if (history.length > PING_WINDOW) history.shift();
+  const sorted = [...history].sort((a, b) => a - b);
+  return Math.round(sorted[Math.floor(sorted.length / 2)]);
+}
+
+/** Tooltip text for the local connection. */
+function pingLabel(ping: PingResult): string {
+  if (ping.source === 'signal') return `${ping.ms} ms (signalling estimate, not media)`;
+  const route = ping.relayed ? ` · relayed over ${ping.protocol?.toUpperCase() ?? 'TURN'}` : ping.protocol === 'tcp' ? ' · over TCP' : '';
+  return `${ping.ms} ms${route}`;
 }
 
 /** 0-3 bars, like Discord's connection icon. */
@@ -157,48 +223,30 @@ const START_WITH_CAMERA = false;
 
 /* ── Web Audio VAD ─────────────────────────────────────────── */
 
-/** Returns a cleanup fn. Calls onLevel(0-1) at ~30fps via AnalyserNode RMS. */
+/** Returns a cleanup fn. Calls onLevel(0-1) about 10 times a second.
+ *  Reads the microphone track LiveKit already publishes. It never opens a
+ *  second getUserMedia capture, which could fight the browser's echo
+ *  cancellation and push Bluetooth headsets into low-quality call mode. It
+ *  only reports a change, so the call view doesn't re-render on every frame. */
 function startLocalVAD(
+  room: Room,
   onLevel: (level: number) => void,
 ): () => void {
-  let ctx: AudioContext | null = null;
-  let raf = 0;
-  let stream: MediaStream | null = null;
+  const track = room.localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack;
+  if (!track) return () => {};
 
-  if (!navigator?.mediaDevices?.getUserMedia) {
-    // Not in a secure context (HTTP) — microphone API is unavailable
-    return () => {};
-  }
-
-  navigator.mediaDevices.getUserMedia({ audio: true, video: false })
-    .then(s => {
-      stream = s;
-      ctx = new AudioContext();
-      const source   = ctx.createMediaStreamSource(s);
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 256;
-      analyser.smoothingTimeConstant = 0.6;
-      source.connect(analyser);
-
-      const buf = new Uint8Array(analyser.frequencyBinCount);
-
-      function tick() {
-        analyser.getByteFrequencyData(buf);
-        // RMS over frequency bins → 0-1
-        let sum = 0;
-        for (let i = 0; i < buf.length; i++) sum += (buf[i] / 255) ** 2;
-        const rms = Math.sqrt(sum / buf.length);
-        onLevel(Math.min(rms * 4, 1)); // amplify for visual sensitivity
-        raf = requestAnimationFrame(tick);
-      }
-      tick();
-    })
-    .catch(() => onLevel(0));
+  const { calculateVolume, cleanup } = createAudioAnalyser(track, { smoothingTimeConstant: 0.6 });
+  let last = -1;
+  const id = setInterval(() => {
+    const level = Math.min(calculateVolume() * 4, 1); // amplify for visual sensitivity
+    if (Math.abs(level - last) < 0.03) return;
+    last = level;
+    onLevel(level);
+  }, 100);
 
   return () => {
-    cancelAnimationFrame(raf);
-    stream?.getTracks().forEach(t => t.stop());
-    ctx?.close().catch(() => {});
+    clearInterval(id);
+    cleanup().catch(() => {}); // closes the analyser only; the mic track keeps publishing
   };
 }
 
@@ -406,7 +454,20 @@ export function VoiceRoom({
 
       if (cancelled) return;
       try {
-        const r = new Room({ adaptiveStream: true, dynacast: true });
+        const r = new Room({
+          adaptiveStream: true,
+          dynacast: true,
+          audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          videoCaptureDefaults: { resolution: VideoPresets.h720.resolution },
+          publishDefaults: {
+            videoCodec: 'vp9',   // sharper picture at the same bandwidth
+            backupCodec: true,   // also sends VP8 for browsers that can't decode VP9
+            simulcast: true,
+            dtx: true,           // send almost nothing during silence
+            red: true,           // redundant audio packets survive packet loss
+            screenShareEncoding: ScreenSharePresets.h1080fps15.encoding,
+          },
+        });
         room = r;
         roomRef.current = r;
 
@@ -530,7 +591,7 @@ export function VoiceRoom({
 
         /* ── Start Web Audio API VAD for local participant ── */
         if (permStatusRef.current?.state !== 'denied') {
-          vadCleanupRef.current = startLocalVAD(level => {
+          vadCleanupRef.current = startLocalVAD(r, level => {
             setLocalLevel(level);
             // Also directly update the local participant entry for live ring
             if (roomRef.current) {
@@ -577,18 +638,23 @@ export function VoiceRoom({
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* ── Poll ping every 2s while connected ─────────────────── */
+  /* ── Poll ping every 3s while connected (median of last 5) ── */
   useEffect(() => {
     if (connState !== ConnectionState.Connected) { setPing(undefined); return; }
     let alive = true;
+    const history: number[] = [];
     const tick = async () => {
       const room = roomRef.current;
       if (!room) return;
-      const ms = await measurePing(room);
-      if (alive) setPing(ms);
+      const result = await measurePing(room);
+      if (!alive) return;
+      if (!result) { setPing(undefined); return; }
+      // Don't mix media and signalling readings in one median
+      if (result.source === 'signal') history.length = 0;
+      setPing({ ...result, ms: smoothPing(history, result.ms) });
     };
     tick();
-    const id = setInterval(tick, 2000);
+    const id = setInterval(tick, 3000);
     return () => { alive = false; clearInterval(id); };
   }, [connState]);
 
@@ -597,7 +663,8 @@ export function VoiceRoom({
     const room = roomRef.current;
     if (!room) return;
     try {
-      await room.localParticipant.setScreenShareEnabled(!screenSharing);
+      // 'detail': keep text sharp and drop frames rather than resolution when bandwidth is short
+      await room.localParticipant.setScreenShareEnabled(!screenSharing, { contentHint: 'detail' });
       setScreenSharing(p => !p);
       syncParticipants(room);
     } catch {
@@ -668,27 +735,32 @@ export function VoiceRoom({
 
   /* ── Sync mic state ─────────────────────────────────────── */
   useEffect(() => {
-    if (!roomRef.current) return;
-    roomRef.current.localParticipant.setMicrophoneEnabled(!micMuted).catch((err: any) => {
-      const name = err?.name ?? '';
-      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-        setMicDenied(true);
-        onMicMutedChange(true);
-      }
-    });
-    /* Start/stop VAD with mic mute */
+    const room = roomRef.current;
+    if (!room) return;
+    /* Stop VAD right away on mute */
     if (micMuted) {
       vadCleanupRef.current?.();
       vadCleanupRef.current = null;
       setLocalLevel(0);
-    } else if (!vadCleanupRef.current && !micDenied) {
-      vadCleanupRef.current = startLocalVAD(level => {
-        setLocalLevel(level);
-        setParticipants(prev => prev.map(p =>
-          p.isLocal ? { ...p, audioLevel: level, isSpeaking: level > 0.08 } : p,
-        ));
-      });
     }
+    room.localParticipant.setMicrophoneEnabled(!micMuted)
+      .then(() => {
+        /* Start VAD once the mic track exists (it reads that track) */
+        if (micMuted || micDenied || vadCleanupRef.current || roomRef.current !== room) return;
+        vadCleanupRef.current = startLocalVAD(room, level => {
+          setLocalLevel(level);
+          setParticipants(prev => prev.map(p =>
+            p.isLocal ? { ...p, audioLevel: level, isSpeaking: level > 0.08 } : p,
+          ));
+        });
+      })
+      .catch((err: any) => {
+        const name = err?.name ?? '';
+        if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+          setMicDenied(true);
+          onMicMutedChange(true);
+        }
+      });
   }, [micMuted, onMicMutedChange, micDenied]);
 
   /* ── Full-screen share: Esc exits; exits automatically when sharing stops ── */
@@ -935,7 +1007,7 @@ export function VoiceRoom({
                   <SignalBars
                     size={10}
                     bars={barsFor(p.isLocal ? ping?.ms : undefined, p.connectionQuality)}
-                    title={p.isLocal && ping ? `Ping: ${ping.ms} ms${ping.source === 'signal' ? ' (signalling estimate, not media)' : ''}` : QUALITY_LABEL[p.connectionQuality ?? ''] ?? 'Connection quality unknown'}
+                    title={p.isLocal && ping ? `Ping: ${pingLabel(ping)}` : QUALITY_LABEL[p.connectionQuality ?? ''] ?? 'Connection quality unknown'}
                   />
                   <span className="truncate">{p.name}{p.isLocal ? ' (you)' : ''}</span>
                   {speaking && (
@@ -1047,7 +1119,7 @@ export function VoiceRoom({
           <div
             className="ml-1 flex h-8 items-center gap-1.5 rounded-full bg-[#2b2d31] px-3 text-xs font-medium"
             style={{ color: BAR_COLORS[barsFor(ping?.ms, localP?.connectionQuality)] }}
-            title={`Voice connected${ping ? ` · ${ping.ms} ms${ping.source === 'signal' ? ' (signalling estimate, not media)' : ''}` : ''}${localP?.connectionQuality ? ` · ${QUALITY_LABEL[localP.connectionQuality] ?? ''}` : ''}`}
+            title={`Voice connected${ping ? ` · ${pingLabel(ping)}` : ''}${localP?.connectionQuality ? ` · ${QUALITY_LABEL[localP.connectionQuality] ?? ''}` : ''}`}
           >
             <SignalBars bars={barsFor(ping?.ms, localP?.connectionQuality)} title="" />
             {ping ? `${ping.ms} ms${ping.source === 'signal' ? '*' : ''}` : '— ms'}
