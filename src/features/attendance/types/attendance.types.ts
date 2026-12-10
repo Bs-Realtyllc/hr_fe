@@ -1,7 +1,9 @@
+import type { ClockChartEntry } from '../api/attendanceService';
+
 export interface AttendanceSummaryItem {
   title: string;
   value: string;
-  description: string;
+  description?: string;
 }
 
 export type Period = 'last7days' | 'thismonth' | 'last30days' | 'custom';
@@ -39,9 +41,10 @@ export interface AttendanceLogsProps {
 
 export interface WorkHoursChartProps {
   data?: WorkingHoursData[];
-  entries?: WorkEntry[];
+  clockData?: ClockChartEntry[];
   period?: Period;
   startDate?: string;
   endDate?: string;
+  entries?: WorkEntry[];
   title?: string;
 }

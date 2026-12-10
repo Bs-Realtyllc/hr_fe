@@ -13,7 +13,7 @@ table {
 /* Source: Figma — Job Portal (node 357:3141, table heading bar) */
 thead th {
   padding: 8px 12px 8px 12px;
-  text-align: left;
+  text-align: center;
   font-weight: 600;
   color: var(--gray-dark-active);
   font-size: 14px;
@@ -25,6 +25,7 @@ thead th:first-child {
   border-top-left-radius: var(--radius-md);
   border-bottom-left-radius: var(--radius-md);
   padding-left: var(--space-24);
+  text-align: left;
 }
 thead th:last-child {
   border-top-right-radius: var(--radius-md);
@@ -34,7 +35,8 @@ thead th:last-child {
 
 /* Source: Figma — Job Portal (node 357:3155, table row/cell content) */
 tbody td {
-  padding: 16px 20px;
+  padding: 12px 8px;
+  text-align: center;
   /* font-family: var(--font-body); */
   /* font-size: 0.875rem; */
   /* line-height: 1.25rem; */
@@ -43,14 +45,28 @@ tbody td {
   border-bottom: 1px solid var(--gray-light-hover);
 }
 tbody td:first-child {
-  border-top-left-radius: var(--radius-md);
-  border-bottom-left-radius: var(--radius-md);
+  /* border-top-left-radius: var(--radius-md); */
+  /* border-bottom-left-radius: var(--radius-md); */
   padding-left: var(--space-24);
+  text-align: left;
+}
+tbody tr:hover td:first-child {
+  border-top-left-radius: 8px;
+  border-bottom-left-radius: 8px;
+  /* padding-left: var(--space-24);
+  text-align: left; */
 }
 tbody td:last-child {
-  border-top-right-radius: var(--radius-md);
-  border-bottom-right-radius: var(--radius-md);
-  padding-right: var(--space-24);
+  /* border-top-right-radius: var(--radius-md);
+  border-bottom-right-radius: var(--radius-md); */
+  /* padding-right: var(--space-24); */
+  text-align: center;
+}
+tbody tr:hover td:last-child {
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 8px;
+  /* padding-right: var(--space-24); */
+  /* text-align: center; */
 }
 tbody tr:hover td {
   background: var(--blue-sky-light);

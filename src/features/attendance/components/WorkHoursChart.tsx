@@ -9,14 +9,15 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-  Rectangle,
 } from 'recharts';
+import { eachDayOfInterval, format } from 'date-fns';
 import {
   buildSeriesForRange,
   getPeriodRange,
   sampleWorkEntries,
 } from '../api/attendanceMockData';
-import { WorkHoursChartProps, WorkingHoursData } from '../types/attendance.types';
+import type { WorkHoursChartProps, WorkingHoursData } from '../types/attendance.types';
+import { formatHours } from '../utils';
 
 export type { WorkingHoursData };
 
@@ -56,6 +57,7 @@ const DynamicRadiusBar = ({
 
 export const WorkHoursChart = ({
   data,
+  clockData,
   entries = sampleWorkEntries,
   period = 'last7days',
   startDate = '',
@@ -66,6 +68,28 @@ export const WorkHoursChart = ({
     if (data) return data;
 
     const range = getPeriodRange(period, startDate, endDate);
+    if (clockData) {
+      if (!range) return [];
+
+      const entriesByDate = new Map(
+        clockData.map((entry) => [entry.date, entry] as const)
+      );
+
+      return eachDayOfInterval({
+        start: range.start,
+        end: range.end,
+      }).slice(0, 90).map((date) => {
+        const entry = entriesByDate.get(format(date, 'yyyy-MM-dd'));
+
+        return {
+          day: format(date, period === 'last7days' ? 'EEE' : 'MMM d'),
+          activeHours: (entry?.active_minutes ?? 0) / 60,
+          breakHours: (entry?.break_minutes ?? 0) / 60,
+          overtimeHours: 0,
+        };
+      });
+    }
+
     if (!range) {
       const fallback = getPeriodRange('last7days', '', '');
       return fallback
@@ -78,7 +102,7 @@ export const WorkHoursChart = ({
       entries,
       period === 'last7days' ? 'weekday' : 'monthDay'
     );
-  }, [data, entries, period, startDate, endDate]);
+  }, [data, clockData, entries, period, startDate, endDate]);
 
   const xAxisInterval = Math.max(0, Math.ceil(chartData.length / 12) - 1);
 
@@ -149,8 +173,8 @@ export const WorkHoursChart = ({
 
             <Tooltip
               cursor={false}
-              formatter={(value, name) => [
-                `${value} hrs`,
+              formatter={(value: any, name) => [
+                `${formatHours(value)} hrs`,
                 name,
               ]}
               contentStyle={{

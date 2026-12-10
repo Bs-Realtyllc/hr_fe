@@ -8,7 +8,7 @@ export default function AttendanceSummary({
     items,
 }: AttendanceSummaryProps) {
     return (
-        <div className="flex justify-between gap-4 flex-wrap">
+        <div className={`flex gap-4 flex-wrap ${items.length >= 4 ? 'justify-between' : 'justify-start'}`}>
             {items.map((item) => (
                 <div
                     key={item.title}

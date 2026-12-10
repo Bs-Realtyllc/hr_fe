@@ -1123,7 +1123,7 @@ export default function PolicyDocuments({
                                 }`}
                             >
                               {/* Name */}
-                              <td className="px-4 py-4 border-b border-(--gray-light-hover) rounded-l-lg">
+                              <td className="px-4 border-b border-(--gray-light-hover)">
                                 <div className="flex items-center gap-3">
                                   <PdfIcon />
 
@@ -1155,14 +1155,14 @@ export default function PolicyDocuments({
                               </td>
 
                               {/* File Size */}
-                              <td className="px-4 py-4 border-b border-(--gray-light-hover)">
+                              <td className="px-4 border-b border-(--gray-light-hover)">
                                 <span className="text-[14px] text-(--gray-normal)">
                                   {p.file_size || 'N/A'}
                                 </span>
                               </td>
 
                               {/* Actions */}
-                              <td className="px-4 py-4 border-b border-(--gray-light-hover) rounded-r-lg text-center">
+                              <td className="px-4 border-b border-(--gray-light-hover) hover:rounded-r-lg text-center ">
                                 {selectedPolicyIds.includes(p.id) ? (
                                   <button
                                     type="button"

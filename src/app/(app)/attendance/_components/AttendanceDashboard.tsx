@@ -1,18 +1,99 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { calculateAttendanceSummary, formatHours, getFilteredAttendance } from '@/features/attendance/api/attendanceMockData';
 import Tabs from '@/components/ui/Tabs';
 import MaskIcon from '@/components/ui/MaskIcon';
 import MonthCalendar from '@/components/ui/MonthCalendar';
-import { format } from 'date-fns';
+import {
+    format,
+    isValid,
+    startOfMonth,
+    subDays,
+    parse,
+} from 'date-fns';
 import AttendanceSummary from '@/features/attendance/components/AttendanceSummary';
 import { WorkHoursChart } from '@/features/attendance/components/WorkHoursChart';
 import AttendanceLogs from '@/features/attendance/components/AttendanceLogs';
 import { Period } from '@/features/attendance/types/attendance.types';
-import { useAttendance } from '@/features/attendance/hooks/useAttendance';
+import { useAuth } from '@/contexts/AuthContext';
+import { attendanceService } from '@/features/attendance/api/attendanceService';
+import { api } from '@/lib/api';
+import type {
+    ClockStats,
+    ClockChartEntry,
+} from '@/features/attendance/api/attendanceService';
+import { formatHours } from '@/features/attendance/utils';
+
+interface AdminAttendanceStats {
+    total_active: number;
+    present_today: number;
+    on_leave_today: number;
+}
+
+const INITIAL_STATS: ClockStats = {
+    total_minutes: 0,
+    active_minutes: 0,
+    break_minutes: 0,
+};
+
+const DATE_FORMAT = 'dd/MM/yyyy';
+const API_DATE_FORMAT = 'yyyy-MM-dd';
+
+function getDateRange(
+    period: Period,
+    startDate: string,
+    endDate: string,
+) {
+    const today = new Date();
+
+    let fromDate: Date;
+    let toDate = today;
+
+    switch (period) {
+        case 'last7days':
+            fromDate = subDays(today, 6);
+            break;
+
+        case 'thismonth':
+            fromDate = startOfMonth(today);
+            break;
+
+        case 'last30days':
+            fromDate = subDays(today, 29);
+            break;
+
+        case 'custom': {
+            if (!startDate || !endDate) return null;
+
+            const start = parse(startDate, DATE_FORMAT, today);
+            const end = parse(endDate, DATE_FORMAT, today);
+
+            if (
+                !isValid(start) ||
+                !isValid(end) ||
+                start > end
+            ) {
+                return null;
+            }
+
+            fromDate = start;
+            toDate = end;
+            break;
+        }
+
+        default:
+            return null;
+    }
+
+    return {
+        from: format(fromDate, API_DATE_FORMAT),
+        to: format(toDate, API_DATE_FORMAT),
+    };
+}
 
 export default function AttendanceDashboard() {
+    const { user } = useAuth();
+    const isAdmin = user?.role === 'admin';
     const [period, setPeriod] = useState<Period>('last7days');
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
@@ -22,11 +103,81 @@ export default function AttendanceDashboard() {
     const [startCalendarDate, setStartCalendarDate] = useState(new Date());
     const [endCalendarDate, setEndCalendarDate] = useState(new Date());
 
+    const [status, setStatus] = useState<ClockStats>(INITIAL_STATS);
+    const [chartData, setChartData] = useState<ClockChartEntry[]>([]);
+    const [adminStats, setAdminStats] = useState<AdminAttendanceStats | null>(null);
     const dateRangeRef = useRef<HTMLDivElement>(null);
 
-    const { entries, loading, error } = useAttendance();
+    const dateRange = useMemo(
+        () => getDateRange(period, startDate, endDate),
+        [period, startDate, endDate],
+    );
 
-    console.log(entries)
+    useEffect(() => {
+        if (!dateRange) {
+            setStatus(INITIAL_STATS);
+            setChartData([]);
+            return;
+        }
+        let cancelled = false;
+
+        const fetchAttendanceData = async () => {
+            try {
+                // Attendance records
+                const attendance = await attendanceService.getMyAttendance();
+                if (cancelled) return;
+
+                console.log('Attendance Records:', attendance.data);
+
+                // Clock stats
+                const stats = await attendanceService.getMyClockStats({
+                    from: dateRange.from,
+                    to: dateRange.to,
+                });
+                if (cancelled) return;
+                setStatus(stats)
+
+                // Clock chart
+                const chart = await attendanceService.getMyClockChart({
+                    from: dateRange.from,
+                    to: dateRange.to,
+                });
+                if (cancelled) return;
+                setChartData(chart)
+
+            } catch (error) {
+                if (!cancelled) {
+                    console.error('Attendance API Error:', error);
+                }
+            }
+        };
+
+        fetchAttendanceData();
+        return () => {
+            cancelled = true;
+        };
+
+    }, [dateRange]);
+
+    useEffect(() => {
+        if (!isAdmin) return;
+
+        let cancelled = false;
+
+        api.get<AdminAttendanceStats>('/dashboard/stats')
+            .then((stats) => {
+                if (!cancelled) setAdminStats(stats);
+            })
+            .catch((error) => {
+                if (!cancelled) {
+                    console.error('Failed to fetch admin attendance stats:', error);
+                }
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [isAdmin]);
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
@@ -45,17 +196,15 @@ export default function AttendanceDashboard() {
         };
     }, []);
 
-    const filteredEntries = useMemo(
-        () => getFilteredAttendance(period, startDate, endDate),
-        [period, startDate, endDate]
-    );
 
-    const summary = useMemo(
-        () => calculateAttendanceSummary(filteredEntries),
-        [filteredEntries]
-    );
+    const summary = {
+        totalHours: Number((status.total_minutes / 60).toFixed(2)),
+        activeHours: Number((status.active_minutes / 60).toFixed(2)),
+        breakHours: Number((status.break_minutes / 60).toFixed(2)),
+        overtimeHours: 0,
+    }
 
-    const attendanceSummary = [
+    const employeeSummary = [
         {
             title: 'Total Hours',
             value: `${formatHours(summary.totalHours)} hrs`,
@@ -77,6 +226,81 @@ export default function AttendanceDashboard() {
             description: 'Total time from clock in to clock out',
         },
     ];
+
+    const adminSummary = [
+        {
+            title: 'Total Employees',
+            value: adminStats ? String(adminStats.total_active) : '—',
+        },
+        {
+            title: 'Active Today',
+            value: adminStats ? String(adminStats.present_today) : '—',
+        },
+        {
+            title: 'Leave Today',
+            value: adminStats ? String(adminStats.on_leave_today) : '—',
+        },
+    ]
+
+    // Handle start date selection
+    const handleStartDateChange = (date: Date) => {
+        if (
+            date.getDate() === startCalendarDate.getDate() &&
+            (
+                date.getMonth() !== startCalendarDate.getMonth() ||
+                date.getFullYear() !== startCalendarDate.getFullYear()
+            )
+        ) {
+            setStartCalendarDate(date);
+            return;
+        }
+
+        const formatted = format(date, DATE_FORMAT);
+
+        setStartDate(formatted);
+        setStartCalendarDate(date);
+        setActiveCalendar(null);
+
+        // Reset end date if it is before the new start date
+        if (endDate) {
+            const selectedEnd = parse(endDate, DATE_FORMAT, new Date());
+
+            if (date > selectedEnd) {
+                setEndDate('');
+            }
+        }
+
+        // Keep end calendar from showing an earlier month
+        setEndCalendarDate((current) =>
+            current < date ? date : current,
+        );
+    };
+
+    // Handle end date selection
+    const handleEndDateChange = (date: Date) => {
+        if (
+            date.getDate() === startCalendarDate.getDate() &&
+            (
+                date.getMonth() !== startCalendarDate.getMonth() ||
+                date.getFullYear() !== startCalendarDate.getFullYear()
+            )
+        ) {
+            setStartCalendarDate(date);
+            return;
+        }
+
+        setEndDate(format(date, DATE_FORMAT));
+        setEndCalendarDate(date);
+        setActiveCalendar(null);
+    };
+
+    const selectedStartDate = startDate
+        ? parse(startDate, DATE_FORMAT, new Date())
+        : new Date();
+
+    const selectedEndDate = endDate
+        ? parse(endDate, DATE_FORMAT, new Date())
+        : selectedStartDate;
 
     return (
         <div className="space-y-6">
@@ -124,32 +348,8 @@ export default function AttendanceDashboard() {
                                     <div className="absolute right-0 top-full z-50">
                                         <MonthCalendar
                                             currentDate={startCalendarDate}
-                                            selectedDate={
-                                                startDate
-                                                    ? new Date(`${startDate}T00:00:00`)
-                                                    : new Date()
-                                            }
-                                            onDateChange={(date) => {
-                                                // Month navigation
-                                                if (
-                                                    date.getDate() === startCalendarDate.getDate() &&
-                                                    date.getMonth() !== startCalendarDate.getMonth()
-                                                ) {
-                                                    setStartCalendarDate(date);
-                                                    return;
-                                                }
-
-                                                // Date selection
-                                                const formatted = format(date, 'dd/MM/yyyy');
-
-                                                setStartDate(formatted);
-                                                setStartCalendarDate(date);
-                                                setActiveCalendar(null);
-
-                                                if (endDate && formatted > endDate) {
-                                                    setEndDate('');
-                                                }
-                                            }}
+                                            selectedDate={selectedStartDate}
+                                            onDateChange={handleStartDateChange}
                                         />
                                     </div>
                                 )}
@@ -181,27 +381,9 @@ export default function AttendanceDashboard() {
                                     <div className="absolute right-0 top-full z-50">
                                         <MonthCalendar
                                             currentDate={endCalendarDate}
-                                            selectedDate={
-                                                endDate
-                                                    ? new Date(`${endDate}T00:00:00`)
-                                                    : new Date(`${startDate}T00:00:00`)
-                                            }
-                                            minDate={new Date(`${startDate}T00:00:00`)}
-                                            onDateChange={(date) => {
-                                                // Month navigation
-                                                if (
-                                                    date.getDate() === endCalendarDate.getDate() &&
-                                                    date.getMonth() !== endCalendarDate.getMonth()
-                                                ) {
-                                                    setEndCalendarDate(date);
-                                                    return;
-                                                }
-
-                                                // Date selection
-                                                setEndDate(format(date, 'dd/MM/yyyy'));
-                                                setEndCalendarDate(date);
-                                                setActiveCalendar(null);
-                                            }}
+                                            selectedDate={selectedEndDate}
+                                            minDate={selectedStartDate}
+                                            onDateChange={handleEndDateChange}
                                         />
                                     </div>
                                 )}
@@ -213,14 +395,14 @@ export default function AttendanceDashboard() {
             </div >
 
             {/* Summary Cards */}
-            <AttendanceSummary items={attendanceSummary} />
+            <AttendanceSummary items={isAdmin ? adminSummary : employeeSummary} />
 
             {/* Working Hours Chart */}
-            < WorkHoursChart
+            <WorkHoursChart
+                clockData={chartData}
                 period={period}
                 startDate={startDate}
                 endDate={endDate}
-                entries={filteredEntries}
             />
 
             {/* Attendance Logs */}

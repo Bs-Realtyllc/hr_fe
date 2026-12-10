@@ -2,10 +2,15 @@
 'use client';
 import { format, parse } from 'date-fns';
 import {
-    formatHours,
     getFilteredAttendance,
 } from '../api/attendanceMockData';
 import { AttendanceLogsProps } from '../types/attendance.types';
+import SearchBox from '@/components/ui/SearchBox';
+import { BSRealtyDropdown } from '@bsrealtyllc/design-system';
+import { useEffect, useState } from 'react';
+import { api } from '@/lib/api';
+import { useAuth } from '@/contexts/AuthContext';
+import { formatHours } from '../utils';
 
 const columns = [
     'Date',
@@ -18,33 +23,103 @@ const columns = [
     'Status',
 ];
 
+interface Department {
+    id: number;
+    name: string;
+}
+
 export default function AttendanceLogs({
     period,
     startDate,
     endDate,
 }: AttendanceLogsProps) {
+    const { user } = useAuth();
+    const isAdmin = user?.role === 'admin';
+    const [departments, setDepartments] = useState<Department[]>([]);
+    const [department, setDepartment] = useState('');
+    const [status, setStatus] = useState('');
+    const [search, setSearch] = useState('');
+
     const logs = getFilteredAttendance(
         period,
         startDate,
         endDate
     );
+
+    useEffect(() => {
+        const fetchDepartments = async () => {
+            try {
+                const response = await api.get<Department[]>('/departments');
+                setDepartments(response);
+            } catch (error) {
+                console.error('Failed to fetch departments:', error);
+            }
+        };
+        fetchDepartments();
+    }, []);
+
+    const departmentOptions = departments?.map((dep) => ({
+        label: dep.name,
+        value: String(dep.id),
+    }));
+
+    const statusOptions = [
+        { label: 'Active', value: 'active' },
+        { label: 'Inactive', value: 'inactive' },
+        { label: 'On Leave', value: 'on_leave' },
+        { label: 'Terminated', value: 'terminated' },
+    ];
     return (
         <div className="rounded-lg bg-(--soft-white-light) p-4 space-y-5 ">
-            <h3 className="text-[16px] font-semibold text-(--charcoal-normal) tracking-[0.15px] leading-6">
-                Detailed Attendance Logs
-            </h3>
+            <div className='flex justify-between'>
+                <h3 className="text-[16px] font-semibold text-(--charcoal-normal) tracking-[0.15px] leading-6">
+                    Detailed Attendance Logs
+                </h3>
+
+                {
+                    isAdmin &&
+                    (
+                        <div className='flex gap-2'>
+                            <SearchBox
+                                className="lg:w-[265px]"
+                                value={search}
+                                onChange={setSearch}
+                                placeholder="Search by employee name or ID..."
+                            />
+
+                            <BSRealtyDropdown
+                                placeholder='Department'
+                                className='w-[185px]!'
+                                options={departmentOptions}
+                                value={department}
+                                onChange={(value) => setDepartment(value)}
+                            />
+
+                            <BSRealtyDropdown
+                                placeholder='Status'
+                                className='w-[158px]!'
+                                options={statusOptions}
+                                value={status}
+                                onChange={(value) => setStatus(value)}
+                            />
+                        </div>
+                    )
+                }
+            </div>
 
             <div className="overflow-x-auto ">
-                <table className="w-full ">
-                    <thead >
+                <table className="w-full border-separate border-spacing-y-2 ">
+
+                    <thead>
                         <tr className=" bg-(--soft-white-normal)">
                             {columns.map((column) => (
-                                <th key={column} className="px-2 py-3 text-[14px] font-semibold text-(--gray-dark-active) mb-1">
+                                <th key={column} className="text-[14px] font-semibold text-(--gray-dark-active) py-2 h-11">
                                     {column}
                                 </th>
                             ))}
                         </tr>
                     </thead>
+                    <tbody aria-hidden="true" className="h-2 block"></tbody>
 
                     <tbody>
                         {logs.length > 0 ? (
@@ -99,8 +174,8 @@ export default function AttendanceLogs({
                                                 : '-'}
                                         </td>
 
-                                        <td className="">
-                                            <div className={`rounded-full px-3 py-1 flex gap-1 items-center ${log.status === 'Active'
+                                        <td>
+                                            <div className={`mx-auto w-fit h-full   rounded-full px-3 py-1 flex gap-1 items-center justify-center ${log.status === 'Active'
                                                 ? 'bg-(--success-light-hover)'
                                                 : 'bg-(--gray-light-hover)'
                                                 }`}>
