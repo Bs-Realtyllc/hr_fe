@@ -5,6 +5,7 @@ import Button from "@/components/ui/Button/Button";
 import { useEmployeeDirectory } from '../hooks/useEmployeeDirectory';
 import { useAddEmployee } from '../hooks/useAddEmployee';
 import { useBulkImport } from '../hooks/useBulkImport';
+import { useEmployeeExport } from '../hooks/useEmployeeExport';
 import DepartmentSection from './DepartmentSection';
 import AddEmployeeModal from './AddEmployeeModal';
 import BulkImportModal from './BulkImportModal';
@@ -20,6 +21,7 @@ export default function EmployeesPage() {
   const { setShowModal } = add;
   const bulk = useBulkImport(reloadEmployees);
   const { setShowBulkModal } = bulk;
+  const { exporting, exportReport } = useEmployeeExport();
 
   return (
     <div>
@@ -36,6 +38,18 @@ export default function EmployeesPage() {
             </p>
           </div>
           <div className="flex gap-4 shrink-0 whitespace-nowrap">
+            {isPrivileged && (
+              <Button
+                variant="secondary"
+                size="small"
+                onClick={exportReport}
+                disabled={exporting}
+                title="Download every employee record as an Excel sheet"
+              >
+                {exporting ? "Exporting…" : "Export Report"}
+              </Button>
+            )}
+
             {isPrivileged && (
               <Button
                 variant="primary"
