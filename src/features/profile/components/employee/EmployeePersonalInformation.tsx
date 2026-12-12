@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { profileService } from "@/features/profile/api/profileService";
 import type { Gender, Profile } from "@/types";
 import { BSRealtyDropdown } from "@bsrealtyllc/design-system";
+import { showToast } from "@/lib/toast";
+import { updateUser } from "@/lib/auth";
 
 const EmployeePersonalInformation = () => {
   const [loading, setLoading] = useState(true);
@@ -42,40 +44,40 @@ const EmployeePersonalInformation = () => {
   const [isEditingEmergency, setIsEditingEmergency] = useState(false);
 
   // fetch profile data
-  useEffect(() => {
-    async function loadProfileData() {
-      try {
-        setLoading(true);
-        const data = await profileService.getProfile();
-        setPersonalInfo({
-          name: data.name || "",
-          dob: data.dob || "",
-          gender: data.gender || "",
-          nationality: data.nationality || "",
-          discord_username: data.discord_username || ""
-        });
+  async function loadProfileData() {
+    try {
+      setLoading(true);
+      const data = await profileService.getProfile();
+      setPersonalInfo({
+        name: data.name || "",
+        dob: data.dob || "",
+        gender: data.gender || "",
+        nationality: data.nationality || "",
+        discord_username: data.discord_username || ""
+      });
 
-        setContactInfo({
-          companyEmail: data.email || "",
-          personalEmail: data.secondary_email || "",
-          phone: data.phone || "",
-          currentAddress: data.current_address || "",
-          permanentAddress: data.permanent_address || "",
-        });
+      setContactInfo({
+        companyEmail: data.email || "",
+        personalEmail: data.secondary_email || "",
+        phone: data.phone || "",
+        currentAddress: data.current_address || "",
+        permanentAddress: data.permanent_address || "",
+      });
 
-        setEmergencyInfo({
-          name: (data as any).emergency_contact_name || "",
-          relationship: (data as any).emergency_contact_relation || "",
-          email: (data as any).emergency_contact_email || "",
-          phone: (data as any).emergency_contact_phone || "",
-          address: (data as any).emergency_contact_address || "",
-        });
-      } catch (err: any) {
-        setError(err.message || "Failed to load profile");
-      } finally {
-        setLoading(false);
-      }
+      setEmergencyInfo({
+        name: (data as any).emergency_contact_name || "",
+        relationship: (data as any).emergency_contact_relation || "",
+        email: (data as any).emergency_contact_email || "",
+        phone: (data as any).emergency_contact_phone || "",
+        address: (data as any).emergency_contact_address || "",
+      });
+    } catch (err: any) {
+      setError(err.message || "Failed to load profile");
+    } finally {
+      setLoading(false);
     }
+  }
+  useEffect(() => {
     loadProfileData();
   }, []);
 
@@ -102,6 +104,17 @@ const EmployeePersonalInformation = () => {
     }
   }, [isEditingEmergency]);
 
+  //update localStoreage value
+  interface updateUserType {
+    name?:string;
+    email?:string;
+  }
+  const updateUserNameAndEmail = ({name, email}: updateUserType) =>{
+    const user = JSON.parse(localStorage.getItem('hr_user') || '{}')
+    if(name) user.name = name;
+    if(email) user.email = email;
+    updateUser(user)
+  }
   // Handlers for saving each section
   const handleSavePersonal = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -113,10 +126,13 @@ const EmployeePersonalInformation = () => {
         nationality: personalInfo.nationality,
         discord_username: personalInfo.discord_username,
       });
-      console.log("Updated Personal Info:", personalInfo);
+      showToast("success","Updated Personal Info");
       setIsEditingPersonal(false);
+      updateUserNameAndEmail({name: personalInfo.name})
     } catch (err: any) {
-      alert(err.message || "Failed to update personal details");
+      showToast('error', err.message || "Failed to update personal details");
+      loadProfileData();
+      setIsEditingPersonal(false)
     }
   };
 
@@ -130,10 +146,13 @@ const EmployeePersonalInformation = () => {
         current_address: contactInfo.currentAddress,
         permanent_address: contactInfo.permanentAddress,
       });
-      console.log("Updated Contact Info:", contactInfo);
+      showToast("success","Updated Contact Info");
       setIsEditingContact(false);
+      updateUserNameAndEmail({email: contactInfo.companyEmail})
     } catch (err: any) {
-      alert(err.message || "Failed to update contact info");
+      showToast('error', err.message || "Failed to update Contact details");
+      loadProfileData();
+      setIsEditingContact(false)
     }
   };
 
@@ -147,12 +166,13 @@ const EmployeePersonalInformation = () => {
         emergency_contact_phone: emergencyInfo.phone,
         emergency_contact_address: emergencyInfo.address,
       });
-      console.log("Updated Personal Info:", personalInfo);
-      setIsEditingPersonal(false);
+      showToast("success","Updated Emergency Contact Info");
+      setIsEditingEmergency(false);
     } catch (err: any) {
-      alert(err.message || "Failed to update personal details");
+      showToast('error', err.message || "Failed to update contact info");
+      loadProfileData();
+      setIsEditingEmergency(false)
     }
-    setIsEditingEmergency(false);
   };
 
   if (loading)

@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { cn, ui } from './ui';
 
 export interface ContextAction {
   label: string;
-  icon: string;
+  /** Usually an emoji string — a ReactNode is also accepted for callers
+   *  that render a real icon asset (e.g. the composer's upload menu). */
+  icon: ReactNode;
   danger?: boolean;
   disabled?: boolean;
   divider?: boolean;
