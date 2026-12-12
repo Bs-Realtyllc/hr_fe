@@ -48,12 +48,8 @@ export default function ReportShell({ reportId, filters, summary, onExport, onEx
 
   return (
     <div className="report-page">
-      {fromHub && (
-        <Link href="/reports" className="report-back">
-          <MaskIcon src="/icons/chevron-left.svg" size={14} color="currentColor" />
-          Reports{topic ? ` / ${topic.name}` : ''}
-        </Link>
-      )}
+      {/* The reports nav (reports/layout.tsx) is the way back; the topic shows where this report sits. */}
+      {fromHub && topic && <div className="report-topic">{topic.name}</div>}
 
       <div className="page-header">
         <div>

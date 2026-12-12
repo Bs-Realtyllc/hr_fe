@@ -7,6 +7,8 @@ import { exportXlsx, type ReportColumn } from '../table';
 import ReportShell from './ReportShell';
 import ReportTable from './ReportTable';
 import DepartmentFilter from './DepartmentFilter';
+import AdjustBalanceModal from './AdjustBalanceModal';
+import Button from '@/components/ui/Button/Button';
 
 /** Leave type name from the report ("Sick"), or a tidied key for one that's gone. */
 function typeLabel(names: Record<string, string> | undefined, type: BalanceLeaveType): string {
@@ -103,10 +105,18 @@ export default function LeaveBalanceReport() {
 
 /** Admin / lead view: everyone they may see, one row per employee. */
 function TeamLeaveBalance() {
+  const { user } = useAuth();
   const thisYear = new Date().getFullYear();
   const [year, setYear] = useState(thisYear);
   const [departmentId, setDepartmentId] = useState<number | null>(null);
   const { data, isLoading, error } = useLeaveBalance(year, departmentId);
+  // Admins correct this year's balances here (Adjust); everyone else only reads.
+  const canAdjust = user?.role === 'admin' && year === thisYear;
+  const [adjusting, setAdjusting] = useState<LeaveBalanceRow | null>(null);
+  const types = useMemo(
+    () => (data?.leaveTypes ?? []).map(key => ({ key, name: typeLabel(data?.leaveTypeNames, key) })),
+    [data?.leaveTypes, data?.leaveTypeNames],
+  );
 
   const columns = useMemo<ReportColumn<LeaveBalanceRow>[]>(() => {
     const types = data?.leaveTypes ?? [];
@@ -129,8 +139,16 @@ function TeamLeaveBalance() {
         format: 'number',
       })),
       { key: 'totalTaken', header: 'Total taken', value: r => r.totalTaken, format: 'number', total: true },
+      ...(canAdjust
+        ? [{
+            key: 'adjust', header: '', value: () => null, noExport: true,
+            render: (r: LeaveBalanceRow) => (
+              <Button variant="text" size="small" type="button" onClick={() => setAdjusting(r)}>Adjust</Button>
+            ),
+          }]
+        : []),
     ];
-  }, [data?.leaveTypes, data?.leaveTypeNames]);
+  }, [data?.leaveTypes, data?.leaveTypeNames, canAdjust]);
 
   // The export spells out taken / total / remaining per type — the screen packs them into one cell.
   const exportColumns = useMemo<ReportColumn<LeaveBalanceRow>[]>(() => [
@@ -178,6 +196,14 @@ function TeamLeaveBalance() {
         showTotals
         initialSort={{ key: 'name', dir: 'asc' }}
       />
+      {adjusting && (
+        <AdjustBalanceModal
+          employeeId={adjusting.employeeId}
+          employeeName={adjusting.employeeName}
+          types={types}
+          onClose={() => setAdjusting(null)}
+        />
+      )}
     </ReportShell>
   );
 }

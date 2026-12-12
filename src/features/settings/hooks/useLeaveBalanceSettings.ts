@@ -7,30 +7,15 @@ import { reportKeys, useLeaveBalance } from '@/features/reports/api';
 import type { Flash } from '@/features/profile/hooks/useFlash';
 import { parseBalanceSheet, pastedCells, type BalanceImportResult, type BalanceImportRow } from '../balanceImport';
 
-export interface BalanceAdjustment {
-  id: number;
-  leave_type: string;
-  days: number;
-  reason: string;
-  created_at: string;
-  created_by: string | null;
-}
-
 export interface ImportPreviewRow extends BalanceImportRow {
   key: string;
   /** What the app has left today, before the import. */
   current: number | null;
 }
 
-interface AdjustForm {
-  leaveType: string;
-  days: string;
-  reason: string;
-}
-
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
-/** Settings → Leave Balances: this year's balances, starting balances import and manual corrections (admin only). */
+/** Settings → Leave Balances: the starting balances import (admin only). Corrections are in the Leave Balance report. */
 export function useLeaveBalanceSettings(flash: Flash) {
   const year = new Date().getFullYear();
   const report = useLeaveBalance(year, null);
@@ -132,67 +117,6 @@ export function useLeaveBalanceSettings(flash: Flash) {
     XLSX.writeFile(book, `leave-balances-${year}.xlsx`);
   };
 
-  // ── Manual adjustment (one employee at a time) ──
-  const [adjusting, setAdjusting] = useState<number | null>(null);
-  const [adjustForm, setAdjustForm] = useState<AdjustForm>({ leaveType: '', days: '', reason: '' });
-  const [history, setHistory] = useState<BalanceAdjustment[] | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  const loadHistory = async (employeeId: number) => {
-    setHistory(null);
-    try {
-      setHistory(await api.get<BalanceAdjustment[]>(`/leave-balances/adjustments?employee_id=${employeeId}`));
-    } catch (err) {
-      setHistory([]);
-      flash(errorMessage(err, 'Unable to load the changes.'), 'err');
-    }
-  };
-
-  const startAdjust = (employeeId: number) => {
-    setAdjusting(employeeId);
-    setAdjustForm({ leaveType: types[0]?.key ?? '', days: '', reason: '' });
-    loadHistory(employeeId);
-  };
-
-  const cancelAdjust = () => setAdjusting(null);
-
-  const setAdjustField = <K extends keyof AdjustForm>(field: K, value: AdjustForm[K]) =>
-    setAdjustForm((prev) => ({ ...prev, [field]: value }));
-
-  const saveAdjust = async () => {
-    if (adjusting == null) return;
-    const days = Number(adjustForm.days);
-    if (!adjustForm.days.trim() || !Number.isFinite(days) || days === 0) {
-      flash('Enter the days to add (e.g. 2) or take away (e.g. -1).', 'err');
-      return;
-    }
-    if (!Number.isInteger(days * 2) || Math.abs(days) > 366) {
-      flash('Use whole or half days, up to 366.', 'err');
-      return;
-    }
-    if (!adjustForm.reason.trim()) {
-      flash('Add a reason, so everyone can see why the balance changed.', 'err');
-      return;
-    }
-    setSaving(true);
-    try {
-      const res = await api.post<{ remaining: number }>('/leave-balances/adjustments', {
-        employee_id: adjusting,
-        leave_type: adjustForm.leaveType,
-        days,
-        reason: adjustForm.reason.trim(),
-      });
-      await refresh();
-      await loadHistory(adjusting);
-      setAdjustForm((prev) => ({ ...prev, days: '', reason: '' }));
-      flash(`Saved. ${res.remaining} ${res.remaining === 1 ? 'day' : 'days'} left now.`);
-    } catch (err) {
-      flash(errorMessage(err, 'Unable to change the balance.'), 'err');
-    } finally {
-      setSaving(false);
-    }
-  };
-
   return {
     year,
     report,
@@ -212,15 +136,6 @@ export function useLeaveBalanceSettings(flash: Flash) {
     clearImport,
     applyImport,
     downloadCurrent,
-    // adjust
-    adjusting,
-    adjustForm,
-    setAdjustField,
-    history,
-    saving,
-    startAdjust,
-    cancelAdjust,
-    saveAdjust,
   };
 }
 

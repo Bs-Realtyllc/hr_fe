@@ -90,6 +90,21 @@ export default function AddEmployeeModal({ add, employees }: { add: AddEmployeeS
                 <option value="admin">Admin</option>
               </select>
             </div>
+            {form.role === "intern" && (
+              <div className="form-group">
+                <label className="form-label">Internship Duration (days)</label>
+                <input
+                  className="form-input"
+                  type="number"
+                  min={1}
+                  max={730}
+                  value={form.internship_days}
+                  onChange={(e) =>
+                    setForm({ ...form, internship_days: e.target.value })
+                  }
+                />
+              </div>
+            )}
             <div className="form-group">
               <label className="form-label">Status</label>
               <select

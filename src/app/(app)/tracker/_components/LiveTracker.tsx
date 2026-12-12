@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import { connectSocket } from '@/lib/socket';
 import { showToast } from '@/lib/toast';
 import { getPosition, geolocationErrorMessage } from '@/lib/geolocation';
+import { LUNCH_REASON } from '@/lib/clock';
 
 interface PauseType {
   pause: string;
@@ -223,18 +224,20 @@ export default function LiveTracker() {
     }
   };
 
-  const handlePause = async () => {
-    if (!pauseReason.trim()) {
+  // `presetReason` skips the typed reason (the Lunch button sends LUNCH_REASON).
+  const handlePause = async (presetReason?: string) => {
+    const reason = presetReason ?? pauseReason;
+    if (!reason.trim()) {
       setReasonError('Please specify a reason for the pause.');
       return;
     }
     setReasonError('');
     setActionLoading(true);
     try {
-      await api.post('/clock/pause', { reason: pauseReason });
+      await api.post('/clock/pause', { reason });
       setPauseReason('');
       setStatus('paused');
-      showToast('success', 'Break started');
+      showToast('success', presetReason === LUNCH_REASON ? 'Lunch break started' : 'Break started');
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'Could not pause');
     } finally {
@@ -318,9 +321,13 @@ export default function LiveTracker() {
                 value={pauseReason}
                 onChange={(e) => setPauseReason(e.target.value)}
               />
-              <button className="btn btn-ghost" disabled={actionLoading} onClick={handlePause}>
+              <button className="btn btn-ghost" disabled={actionLoading} onClick={() => handlePause()}>
                 <Icon name="pause-circle" />
                 Pause
+              </button>
+              <button className="btn btn-ghost" disabled={actionLoading} onClick={() => handlePause(LUNCH_REASON)}>
+                <Icon name="pause-circle" />
+                Lunch
               </button>
               <button className="btn btn-primary" disabled={actionLoading} onClick={handleClockOut}>
                 <Icon name="stop-circle" />

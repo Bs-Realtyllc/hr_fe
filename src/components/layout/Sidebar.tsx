@@ -25,11 +25,13 @@ interface NavItem {
 }
 
 
+// Groups are by task; each role sees only the links it may open, and empty groups are hidden.
 const allNav: { section: string; items: NavItem[] }[] = [
   {
     section: 'Overview',
     items: [
       { href: '/', label: 'Dashboard', icon: 'dashboard.svg' },
+      { href: '/inbox', label: 'Inbox', icon: 'inbox.svg' },
     ],
   },
   {
@@ -37,56 +39,41 @@ const allNav: { section: string; items: NavItem[] }[] = [
     items: [
       { href: '/employees', label: 'Team Directory', icon: 'user-02.svg', roles: ['admin', 'lead'] as Role[] },
       { href: '/org-chart', label: 'Org Chart', icon: 'users.svg' },
-      { href: '/active', label: 'Active Employees', icon: 'shield.svg', roles: ['admin', 'lead',] as Role[] },
-      { href: '/tracker', label: 'Time Tracker', icon: 'clock.svg', roles: ['lead',] as Role[] },
       { href: '/onboarding', label: 'Onboarding', icon: 'user-plus-02.svg', roles: ['admin', 'lead'] as Role[] },
-      { href: '/onboard-form-layout', label: 'Change Form Layout', icon: 'edit.svg', roles: ['admin', 'lead'] as Role[] },
-      { href: '/overtime', label: 'Overtime Request', icon: 'clock-01.svg', roles: ['admin', 'lead',] as Role[] },
-      { href: '/leaves', label: 'Leave Request', icon: 'calendar.svg', roles: ['admin', 'lead',] as Role[] },
-      { href: '/documents', label: 'Documents', icon: 'document.svg', roles: ['admin', 'lead',] as Role[] },
-      { href: '/resources', label: 'Resources', icon: 'book-open.svg', roles: ['admin', 'lead',] as Role[] },
-      { href: '/standups', label: 'Standups', icon: 'message-square-01.svg', roles: ['admin', 'lead',] as Role[] },
+      { href: '/documents', label: 'Documents', icon: 'document.svg', roles: ['admin', 'lead'] as Role[] },
     ],
   },
-
-  // only for employee, intern
+  // employee, intern
   {
     section: 'My Work',
     items: [
-      { href: '/active', label: 'Attendance', icon: 'calendar-check-02.svg', roles: ['employee', 'intern',] as Role[] },
-      { href: '/standups', label: 'Standups', icon: 'message-square-01.svg', roles: ['employee', 'intern'] as Role[] },
-      { href: '/calendar', label: 'Calendar', icon: 'calendar.svg', roles: ['employee', 'intern',] as Role[] },
       { href: '/projects', label: 'Projects', icon: 'briefcase-02.svg', roles: ['employee', 'intern'] as Role[] },
       { href: '/my-issues', label: 'My Issues', icon: 'list-checks.svg', roles: ['employee', 'intern'] as Role[] },
-      { href: '/leaves', label: 'Leave Request', icon: 'calendar.svg', roles: ['employee', 'intern'] as Role[] },
+      { href: '/calendar', label: 'Calendar', icon: 'calendar.svg', roles: ['employee', 'intern'] as Role[] },
+      { href: '/standups', label: 'Standups', icon: 'message-square-01.svg', roles: ['employee', 'intern'] as Role[] },
+    ],
+  },
+  {
+    section: 'Time & Leave',
+    items: [
+      { href: '/active', label: 'Active Employees', icon: 'shield.svg', roles: ['admin', 'lead'] as Role[] },
+      { href: '/active', label: 'Attendance', icon: 'calendar-check-02.svg', roles: ['employee', 'intern'] as Role[] },
+      // Same roles as ROUTE_ROLES['/tracker'] — everyone who clocks in (admins don't).
+      { href: '/tracker', label: 'Time Tracker', icon: 'clock.svg', roles: ['lead', 'employee', 'intern'] as Role[] },
+      { href: '/leaves', label: 'Leave Request', icon: 'calendar.svg' },
       { href: '/reports/attendance/leave-balance', label: 'My Leave Balance', icon: 'clipboard.svg', roles: ['employee', 'intern'] as Role[] },
-      { href: '/overtime', label: 'Overtime Request', icon: 'clock-01.svg', roles: ['employee', 'intern'] as Role[] },
-
-
+      { href: '/overtime', label: 'Overtime Request', icon: 'clock-01.svg' },
+      { href: '/standups', label: 'Standups', icon: 'message-square-01.svg', roles: ['admin', 'lead'] as Role[] },
     ],
   },
-  {
-    section: 'Finance',
-    items: [
-      { href: '/payroll', label: 'Payroll & Taxes', icon: 'dollar.svg', roles: ['admin'] as Role[] },
-
-    ],
-  },
-  {
-    section: 'PayRoll',
-    items: [
-
-      { href: '/payroll', label: 'My Pay', icon: 'dollar.svg', roles: ['employee', 'intern'] as Role[] },
-    ],
-  },
-  // only for admin and lead
+  // admin, lead
   {
     section: 'Work',
     items: [
       { href: '/projects', label: 'Projects', icon: 'briefcase-02.svg', roles: ['admin', 'lead'] as Role[] },
       { href: '/my-issues', label: 'My Issues', icon: 'list-checks.svg', roles: ['admin', 'lead'] as Role[] },
-      { href: '/servers', label: 'Services & Access', icon: 'server-01.svg', roles: ['admin', 'lead',] as Role[] },
-      { href: '/calendar', label: 'Calendar', icon: 'calendar.svg', roles: ['admin', 'lead',] as Role[] },
+      { href: '/calendar', label: 'Calendar', icon: 'calendar.svg', roles: ['admin', 'lead'] as Role[] },
+      { href: '/servers', label: 'Services & Access', icon: 'server-01.svg', roles: ['admin', 'lead'] as Role[] },
     ],
   },
   {
@@ -95,48 +82,42 @@ const allNav: { section: string; items: NavItem[] }[] = [
       { href: '/goals', label: 'Goals & KPIs', icon: 'si_target-line.svg', roles: ['admin', 'lead', 'employee', 'intern'] as Role[] },
       { href: '/performance', label: 'Performance', icon: 'trend-up.svg', roles: ['admin', 'lead'] as Role[] },
       { href: '/feedback', label: 'Feedback', icon: 'message-circle-02.svg', roles: ['admin', 'lead'] as Role[] },
-    ],
-  },
-  // only for employee and intern
-  {
-    section: 'Company',
-    items: [
-      { href: '/resources', label: 'Company Resources', icon: 'book-open.svg', roles: ['employee', 'intern',] as Role[] },
-      { href: '/culture', label: 'Events & Milestones', icon: 'calendar-check.svg', roles: ['employee', 'intern'] as Role[] },
-    ],
-  },
-  {
-    section: 'Culture',
-    items: [
-      { href: '/culture', label: 'Events & Milestones', icon: 'calendar-check.svg', roles: ['admin', 'lead'] as Role[] },
-    ],
-  },
-  {
-    section: 'Communication',
-    items: [
-      { href: '/inbox', label: 'Inbox', icon: 'inbox.svg' },
-    ],
-  },
-  {
-    section: 'Learning',
-    items: [
       { href: LEARNING_URL, label: 'Learning', icon: 'book-open.svg', roles: ['admin', 'lead'] as Role[], external: true },
+    ],
+  },
+  {
+    section: 'Pay',
+    items: [
+      { href: '/payroll', label: 'Payroll & Taxes', icon: 'dollar.svg', roles: ['admin'] as Role[] },
+      { href: '/payroll', label: 'My Pay', icon: 'dollar.svg', roles: ['employee', 'intern'] as Role[] },
     ],
   },
   {
     section: 'Reports',
     items: [
       { href: '/reports', label: 'Reports Hub', icon: 'bar-chart-2.svg', roles: ['admin', 'lead'] as Role[] },
+    ],
+  },
+  {
+    section: 'Submissions',
+    items: [
       { href: '/monthly-submissions', label: 'Monthly Submissions', icon: 'chart-down.svg', roles: ['admin', 'lead'] as Role[] },
       { href: '/weekly-reports', label: 'Weekly Reports', icon: 'chart-up.svg', roles: ['admin', 'lead'] as Role[] },
-      { href: '/leave-report', label: 'Leave Report', icon: 'clipboard.svg', roles: ['admin'] as Role[] },
-      { href: '/financial-report', label: 'Financial Report', icon: 'pie-chart-01.svg', roles: ['admin'] as Role[] },
+    ],
+  },
+  {
+    section: 'Company',
+    items: [
+      { href: '/resources', label: 'Resources', icon: 'book-open.svg', roles: ['admin', 'lead'] as Role[] },
+      { href: '/resources', label: 'Company Resources', icon: 'book-open.svg', roles: ['employee', 'intern'] as Role[] },
+      { href: '/culture', label: 'Events & Milestones', icon: 'calendar-check.svg' },
     ],
   },
   {
     section: 'Account',
     items: [
       { href: '/profile', label: 'My Profile', icon: 'user.svg' },
+      { href: '/settings', label: 'Settings', icon: 'settings.svg', roles: ['admin', 'lead'] as Role[] },
     ],
   },
 ];

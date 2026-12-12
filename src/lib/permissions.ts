@@ -74,7 +74,8 @@ export const ROUTE_ROLES: Record<string, readonly Role[]> = {
   '/financial-report': ['admin'],
   // Account
   '/profile': ALL_ROLES,
-  '/settings': ['admin'],
+  // Leads see only the onboarding form layout there.
+  '/settings': ['admin', 'lead'],
 };
 
 /** Can this user open `path`? Matches the route's top-level segment (/employees/5 → /employees). */

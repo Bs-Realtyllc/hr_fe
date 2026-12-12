@@ -90,10 +90,10 @@ export const REPORTS: ReportDef[] = [
     status: 'ready', href: '/reports/attendance/attendance-summary',
   },
   {
-    id: 'daily-punches', topic: 'attendance', name: 'Daily Punches',
-    description: 'Clock-in and clock-out log per employee per day.',
-    keywords: ['clock', 'check-in', 'timesheet', 'punch'], roles: PRIVILEGED,
-    status: 'ready', href: '/reports/attendance/daily-punches',
+    id: 'timesheet', topic: 'attendance', name: 'Monthly Timesheet',
+    description: 'Clock-in, lunch and clock-out per employee per day, with leave, holidays and absences, plus a summary of regular and overtime hours. Exports the timesheet Excel.',
+    keywords: ['timesheet', 'time sheet', 'clock', 'check-in', 'punch', 'daily punches', 'lunch', 'task', 'late', 'excel'], roles: PRIVILEGED,
+    status: 'ready', href: '/reports/attendance/timesheet',
   },
   {
     id: 'leave-balance', topic: 'attendance', name: 'Leave Balance',
@@ -131,6 +131,12 @@ export const REPORTS: ReportDef[] = [
     description: 'Employees per department with joins and exits per period.',
     keywords: ['team', 'department'], roles: PRIVILEGED,
     status: 'ready', href: '/reports/people/department-breakdown',
+  },
+  {
+    id: 'intern-duration', topic: 'people', name: 'Intern Duration',
+    description: 'Each intern\u2019s joining date, internship length, days completed and remaining (leave and absences taken off), and status.',
+    keywords: ['intern', 'internship', 'duration', 'days remaining', 'extension', 'converted'], roles: PRIVILEGED,
+    status: 'ready', href: '/reports/people/intern-duration',
   },
   {
     id: 'tenure', topic: 'people', name: 'Tenure Analysis',

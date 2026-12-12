@@ -182,45 +182,48 @@ export function useAttendanceSummary(from: string, to: string, departmentId: num
   });
 }
 
-// ── Daily Punches ──
-/** Matches the backend's limit on one request. */
-export const DAILY_PUNCHES_MAX_DAYS = 62;
+// ── Intern Duration ──
+export type InternStatus = 'active' | 'completed' | 'converted' | 'terminated';
 
-export interface DailyPunchesRow {
+export interface InternDurationRow {
   employeeId: number;
   employeeName: string;
   department: string | null;
-  designation: string | null;
-  /** Clock date, YYYY-MM-DD. */
-  date: string;
-  /** ISO timestamps. lastOut is null while a shift is still open. */
-  firstIn: string;
-  lastOut: string | null;
-  shifts: number;
-  breakMinutes: number;
-  workedMinutes: number;
-  late: boolean;
-  stillClockedIn: boolean;
-  /** A clock-out that day was filled in by the auto-close job. */
-  clockOutEstimated: boolean;
-  sources: Array<'web' | 'desktop'>;
+  /** YYYY-MM-DD; null when no start date is set (days can't be counted). */
+  joiningDate: string | null;
+  /** Internship length; 90 unless HR extended it. */
+  internshipDays: number;
+  calendarDays: number;
+  /** Approved leave days (half day = 0.5). */
+  leaveDays: number;
+  absentDays: number;
+  /** calendarDays − leaveDays − absentDays. */
+  daysCompleted: number;
+  daysRemaining: number;
+  /** Last day counted: last working day if they left, else today. */
+  endDate: string | null;
+  status: InternStatus;
 }
 
-export interface DailyPunchesReport {
-  from: string;
-  to: string;
-  lateTracking: boolean;
-  rows: DailyPunchesRow[];
+export interface InternDurationReport {
+  /** Today (Nepal time). */
+  asOf: string;
+  /** Absences only count from here: the first clock-in anyone made. Null = none yet. */
+  absencesFrom: string | null;
+  rows: InternDurationRow[];
 }
 
-export function useDailyPunches(from: string, to: string, departmentId: number | null, enabled = true) {
+export function useInternDuration(departmentId: number | null) {
   return useQuery({
-    queryKey: ['reports', 'daily-punches', from, to, departmentId] as const,
+    queryKey: ['reports', 'intern-duration', departmentId] as const,
     queryFn: ({ signal }) =>
-      api.get<DailyPunchesReport>(`/analytics/daily-punches${qs({ from, to, departmentId })}`, { signal }),
-    enabled,
+      api.get<InternDurationReport>(`/analytics/intern-duration${qs({ departmentId })}`, { signal }),
   });
 }
+
+// ── Monthly Timesheet: range limit ──
+/** Longest date range the timesheet takes (the backend's TIMESHEET_MAX_DAYS). */
+export const TIMESHEET_MAX_DAYS = 62;
 
 // ── Overtime & Caps ──
 export interface OvertimeRow {
@@ -249,6 +252,77 @@ export function useOvertime(year: number, month: number, departmentId: number | 
     queryKey: ['reports', 'overtime', year, month, departmentId] as const,
     queryFn: ({ signal }) =>
       api.get<OvertimeReport>(`/analytics/overtime${qs({ year, month, departmentId })}`, { signal }),
+  });
+}
+
+// ── Monthly Timesheet ──
+export interface TimesheetEmployee {
+  employeeId: number;
+  employeeName: string;
+  /** The template's "Role". */
+  designation: string | null;
+  /** On screen only. */
+  department: string | null;
+  /** totalHours − overtimeHours (overtime is already inside clocked time). */
+  regularHours: number;
+  /** Approved overtime in the range. */
+  overtimeHours: number;
+  /** Worked hours in the range, as in Daily Punches. */
+  totalHours: number;
+}
+
+export interface TimesheetDay {
+  employeeId: number;
+  /** YYYY-MM-DD. */
+  date: string;
+  /** ISO timestamps; lastOut is null while a shift is open. */
+  firstIn: string;
+  lunchOut: string | null;
+  lunchIn: string | null;
+  lastOut: string | null;
+  stillClockedIn: boolean;
+  /** The clock-out was guessed by the auto-close job (11:59:59 PM), not clicked — time out and hours are unreliable. */
+  clockOutEstimated: boolean;
+  /** On screen only (not in the Excel): split shifts, paused minutes (lunch included), late, where clocked. */
+  shifts: number;
+  breakMinutes: number;
+  workedMinutes: number;
+  late: boolean;
+  sources: Array<'web' | 'desktop'>;
+  taskDetail: string | null;
+}
+
+export interface TimesheetReport {
+  /** YYYY-MM-DD, inclusive. */
+  from: string;
+  to: string;
+  /** False until company work hours are set; nobody is marked late then. */
+  lateTracking: boolean;
+  /** Every rostered employee, by name. */
+  employees: TimesheetEmployee[];
+  /** One entry per employee per day they clocked in. */
+  days: TimesheetDay[];
+  /** Why an employee has no punch on a day (same rules as Attendance Summary). */
+  statuses: TimesheetDayStatus[];
+}
+
+export type TimesheetStatusKind = 'not_joined' | 'holiday' | 'weekly_off' | 'leave' | 'absent';
+
+export interface TimesheetDayStatus {
+  employeeId: number;
+  /** YYYY-MM-DD. */
+  date: string;
+  kind: TimesheetStatusKind;
+  /** e.g. "Leave (Sick Leave)", "Holiday (Dashain)", "Weekly off", "Absent". */
+  label: string;
+}
+
+export function useTimesheet(from: string, to: string, departmentId: number | null, enabled = true) {
+  return useQuery({
+    queryKey: ['reports', 'timesheet', from, to, departmentId] as const,
+    queryFn: ({ signal }) =>
+      api.get<TimesheetReport>(`/analytics/timesheet${qs({ from, to, departmentId })}`, { signal }),
+    enabled,
   });
 }
 

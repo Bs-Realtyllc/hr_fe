@@ -18,6 +18,8 @@ export type EmployeeStatus = (typeof EMPLOYEE_STATUSES)[number];
 export type Gender = 'male' | 'female' | 'other' | 'prefer_not_to_say';
 
 /** GET /employees, GET /employees/:id */
+export type InternshipStatus = 'active' | 'completed' | 'converted' | 'terminated';
+
 export interface Employee {
   id: number;
   name: string;
@@ -40,6 +42,10 @@ export interface Employee {
   start_date: string | null;
   role: Role;
   status: EmployeeStatus;
+  /** Internship length in days; null = the default 90. */
+  internship_days?: number | null;
+  /** Null for someone who was never an intern; for an intern, null reads as 'active'. */
+  internship_status?: InternshipStatus | null;
   salary?: string | null;
   pay_frequency?: 'monthly' | 'biweekly' | 'weekly' | null;
   // Onboarding profile fields

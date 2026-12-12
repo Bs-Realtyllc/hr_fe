@@ -1,8 +1,8 @@
 'use client';
-import { Fragment, useRef } from 'react';
+import { useRef } from 'react';
+import Link from 'next/link';
 import Button from '@/components/ui/Button/Button';
 import { errorMessage } from '@/lib/api';
-import type { LeaveBalanceRow } from '@/features/reports/api';
 import type { LeaveBalanceSettingsState } from '../hooks/useLeaveBalanceSettings';
 
 const input =
@@ -18,9 +18,9 @@ function signed(n: number): string {
   return n > 0 ? `+${fmt(n)}` : `−${fmt(-n)}`;
 }
 
-/** Settings → Leave Balances: set starting balances from the old sheet, and correct a balance by hand. */
+/** Settings → Leave Balances: set everyone's starting balance from the old leave sheet (once, when starting to use the app). */
 export default function LeaveBalancesSection({ state }: { state: LeaveBalanceSettingsState }) {
-  const { report, types, year } = state;
+  const { report, types } = state;
 
   if (report.isLoading) return <p className={`text-[14px] ${muted}`}>Loading…</p>;
   if (report.error) return <p className='text-[14px] text-(--error-normal)'>{errorMessage(report.error, 'Unable to load leave balances.')}</p>;
@@ -29,18 +29,15 @@ export default function LeaveBalancesSection({ state }: { state: LeaveBalanceSet
   }
 
   return (
-    <div className='flex flex-col gap-11 w-full'>
+    <div className='flex flex-col gap-7 w-full'>
       <ImportPanel state={state} />
-
-      <div className='flex flex-col gap-7 w-full'>
-        <div>
-          <h1 className='text-(--neutral-normal) text-[16px] font-semibold'>Balances in {year}</h1>
-          <p className={`${muted} text-[14px] font-medium`}>
-            Days left today for each employee. Use Adjust to add or take away days with a reason (for example, leave taken before the app was used).
-          </p>
-        </div>
-        <BalanceTable state={state} />
-      </div>
+      <p className={`text-[14px] ${muted}`}>
+        To see balances or correct one person&apos;s, use{' '}
+        <Link href='/reports/attendance/leave-balance' className='font-medium text-(--blue-sky-active) underline'>
+          Reports → Leave Balance
+        </Link>{' '}
+        (Adjust on each row).
+      </p>
     </div>
   );
 }
@@ -167,122 +164,6 @@ function ImportPreview({ state }: { state: LeaveBalanceSettingsState }) {
         <Button variant='text' size='small' type='button' disabled={applying} onClick={clearImport}>
           Start Over
         </Button>
-      </div>
-    </div>
-  );
-}
-
-function BalanceTable({ state }: { state: LeaveBalanceSettingsState }) {
-  const { report, types, adjusting, startAdjust } = state;
-  const rows = report.data?.rows ?? [];
-  const grid = { gridTemplateColumns: `minmax(180px,1.5fr) ${types.map(() => 'minmax(120px,1fr)').join(' ')} 90px` };
-
-  return (
-    <div className='overflow-x-auto'>
-      <div className='min-w-[520px]'>
-        <div className='grid gap-[12px] px-1 pb-2' style={grid}>
-          <span className={`text-[13px] font-semibold ${muted}`}>Employee</span>
-          {types.map((t) => (
-            <span key={t.key} className={`text-[13px] font-semibold ${muted}`}>{t.name} left</span>
-          ))}
-          <span />
-        </div>
-        {rows.map((r) => (
-          <Fragment key={r.employeeId}>
-            <div className='grid items-center gap-[12px] border-b border-(--neutral-light-hover) px-1 py-2 text-[14px] text-(--gray-darker)' style={grid}>
-              <span className='font-medium'>{r.employeeName}</span>
-              {types.map((t) => (
-                <BalanceCell key={t.key} row={r} type={t.key} />
-              ))}
-              <span className='flex justify-end'>
-                <Button variant='text' size='small' type='button' disabled={adjusting != null} onClick={() => startAdjust(r.employeeId)}>
-                  Adjust
-                </Button>
-              </span>
-            </div>
-            {adjusting === r.employeeId && <AdjustPanel state={state} employeeName={r.employeeName} />}
-          </Fragment>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function BalanceCell({ row, type }: { row: LeaveBalanceRow; type: string }) {
-  const b = row.balances[type];
-  if (!b) return <span className={muted} title="Doesn't apply to this employee">—</span>;
-  const parts = [`${fmt(b.taken)} taken of ${fmt(b.total)} so far`];
-  if (b.carriedOver) parts.push(`${fmt(b.carriedOver)} carried from last year`);
-  if (b.adjusted) parts.push(`${signed(b.adjusted)} adjusted`);
-  return (
-    <span title={parts.join(' · ')}>
-      <strong className={b.remaining < 0 ? 'text-(--error-normal)' : ''}>{fmt(b.remaining)}</strong>
-      {b.adjusted !== 0 && <span className={`${muted} text-[12px]`}> ({signed(b.adjusted)} adj.)</span>}
-    </span>
-  );
-}
-
-function AdjustPanel({ state, employeeName }: { state: LeaveBalanceSettingsState; employeeName: string }) {
-  const { types, adjustForm, setAdjustField, saving, saveAdjust, cancelAdjust, history } = state;
-  const typeName = (key: string) => types.find((t) => t.key === key)?.name ?? key;
-
-  return (
-    <div className='my-3 flex flex-col gap-[16px] rounded-lg border border-(--blue-sky-active) bg-(--blue-sky-light) p-4'>
-      <h2 className='text-[15px] font-semibold text-(--gray-darker)'>Adjust {employeeName}&apos;s balance</h2>
-      <form
-        className='grid grid-cols-1 gap-[12px] md:grid-cols-[minmax(140px,1fr)_120px_minmax(200px,2fr)]'
-        onSubmit={(e) => {
-          e.preventDefault();
-          saveAdjust();
-        }}
-      >
-        {types.length > 1 && (
-          <label className='flex flex-col gap-[6px] text-[14px] font-medium text-(--gray-darker)'>
-            Leave
-            <select className={input} value={adjustForm.leaveType} onChange={(e) => setAdjustField('leaveType', e.target.value)}>
-              {types.map((t) => (
-                <option key={t.key} value={t.key}>{t.name}</option>
-              ))}
-            </select>
-          </label>
-        )}
-        <label className='flex flex-col gap-[6px] text-[14px] font-medium text-(--gray-darker)'>
-          Days (+ or −)
-          <input className={input} type='number' step={0.5} placeholder='e.g. -1' value={adjustForm.days} onChange={(e) => setAdjustField('days', e.target.value)} />
-        </label>
-        <label className='flex flex-col gap-[6px] text-[14px] font-medium text-(--gray-darker)'>
-          Reason
-          <input className={input} maxLength={200} placeholder='e.g. Leave taken in March before the app' value={adjustForm.reason} onChange={(e) => setAdjustField('reason', e.target.value)} />
-        </label>
-        <div className='flex flex-wrap items-center gap-[12px] md:col-span-3'>
-          <Button variant='primary' size='small' type='submit' disabled={saving}>
-            {saving ? 'Saving…' : 'Save'}
-          </Button>
-          <Button variant='text' size='small' type='button' disabled={saving} onClick={cancelAdjust}>
-            Close
-          </Button>
-        </div>
-      </form>
-
-      <div className='flex flex-col gap-[6px]'>
-        <h3 className='text-[14px] font-semibold text-(--gray-darker)'>Changes this year</h3>
-        {history == null ? (
-          <p className={`text-[13px] ${muted}`}>Loading…</p>
-        ) : history.length === 0 ? (
-          <p className={`text-[13px] ${muted}`}>None yet.</p>
-        ) : (
-          <ul className='flex flex-col gap-[4px] text-[13px] text-(--gray-darker)'>
-            {history.map((h) => (
-              <li key={h.id}>
-                <strong>{signed(h.days)}</strong> {typeName(h.leave_type)} · {h.reason}
-                <span className={muted}>
-                  {' '}· {new Date(h.created_at).toLocaleDateString()}
-                  {h.created_by && ` by ${h.created_by}`}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
       </div>
     </div>
   );

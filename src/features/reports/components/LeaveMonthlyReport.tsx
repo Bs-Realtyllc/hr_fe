@@ -6,6 +6,7 @@ import { exportPdf, exportXlsx, type ReportColumn } from '../table';
 import ReportShell from './ReportShell';
 import ReportTable from './ReportTable';
 import DepartmentFilter from './DepartmentFilter';
+import MonthFilter from './MonthFilter';
 
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -157,14 +158,20 @@ export default function LeaveMonthlyReport() {
             <option value="year">Whole year</option>
             <option value="month">Single month</option>
           </select>
-          {view === 'month' && (
-            <select className="form-select report-select" aria-label="Month" value={month} onChange={e => setPickedMonth(Number(e.target.value))}>
-              {MONTH_NAMES.slice(0, lastMonth + 1).map((m, i) => <option key={m} value={i}>{m}</option>)}
+          {view === 'month' ? (
+            // Month and year together; a month that hasn't started yet snaps back to the latest one.
+            <MonthFilter
+              value={{ year, month: month + 1 }}
+              onChange={v => {
+                setYear(v.year);
+                setPickedMonth(v.month - 1);
+              }}
+            />
+          ) : (
+            <select className="form-select report-select" aria-label="Year" value={year} onChange={e => setYear(Number(e.target.value))}>
+              {years.map(y => <option key={y} value={y}>{y}</option>)}
             </select>
           )}
-          <select className="form-select report-select" aria-label="Year" value={year} onChange={e => setYear(Number(e.target.value))}>
-            {years.map(y => <option key={y} value={y}>{y}</option>)}
-          </select>
           <select
             className="form-select report-select"
             aria-label="Leave type"
