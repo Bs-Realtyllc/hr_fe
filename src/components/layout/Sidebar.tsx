@@ -107,8 +107,10 @@ const allNav: { section: string; items: NavItem[] }[] = [
   {
     section: 'Pay',
     items: [
-      { href: '/payroll', label: 'Payroll & Taxes', icon: 'dollar.svg', roles: ['admin'] as Role[] },
-      { href: '/payroll', label: 'My Pay', icon: 'dollar.svg', roles: ['employee', 'intern'] as Role[] },
+      { href: '/payroll',      label: 'Payroll & Taxes', icon: 'dollar.svg', roles: ['admin'] as Role[] },
+      { href: '/payroll/runs', label: 'Pay Runs',        icon: 'dollar.svg', roles: ['admin', 'lead'] as Role[] },
+      { href: '/payroll',      label: 'My Pay',          icon: 'dollar.svg', roles: ['employee', 'intern'] as Role[] },
+      { href: '/payroll/slips',label: 'Payslips',        icon: 'dollar.svg', roles: ['employee', 'intern'] as Role[] },
     ],
   },
   {

@@ -22,6 +22,8 @@ interface Leave {
   half_day: boolean;
   reason: string;
   status: 'pending' | 'approved' | 'rejected';
+  /** Set on approval: 'unpaid' when the request exceeded the remaining balance. */
+  pay_type?: 'paid' | 'unpaid';
   reviewer_name?: string;
 }
 
@@ -77,6 +79,11 @@ function todayDateInput() {
   return new Date().toISOString().split('T')[0];
 }
 
+const LEAVE_COLORS: Record<string, string> = {
+  sick: 'var(--color-warning)', bereavement: 'var(--color-error)',
+  maternity: 'var(--color-accent)', paternity: 'var(--color-info)',
+  casual: 'var(--color-info)', annual: 'var(--color-accent)',
+};
 
 function toDateInput(iso: string) {
   return iso ? iso.split('T')[0] : '';
@@ -269,7 +276,14 @@ export default function LeavesPage() {
                       <div className="cell-title">{l.employee_name}</div>
                       <div className="cell-subtitle">{l.designation}</div>
                     </td>
-                    <td>{badge(l)}</td>
+                    <td>
+                      <span className="badge" style={{ background: `${LEAVE_COLORS[l.leave_type]}22`, color: LEAVE_COLORS[l.leave_type], fontWeight: 600, textTransform: 'capitalize' }}>
+                        {l.leave_type}
+                      </span>
+                      {l.pay_type === 'unpaid' && (
+                        <span className="badge badge-error" style={{ marginLeft: 6 }} title="Exceeded the leave balance: these days are deducted from salary">Unpaid</span>
+                      )}
+                    </td>
                     <td>
                       <div className="text-sm">{new Date(l.start_date).toLocaleDateString()}</div>
                       <div className="text-muted" style={{ fontSize: 12 }}>to {new Date(l.end_date).toLocaleDateString()}</div>
@@ -348,7 +362,12 @@ export default function LeavesPage() {
                 </div>
 
                 <div className="row-card-line">
-                  {badge(l)}
+                  <span className="badge" style={{ background: `${LEAVE_COLORS[l.leave_type]}22`, color: LEAVE_COLORS[l.leave_type], fontWeight: 600, textTransform: 'capitalize' }}>
+                    {l.leave_type}
+                  </span>
+                  {l.pay_type === 'unpaid' && (
+                    <span className="badge badge-error" style={{ marginLeft: 6 }} title="Exceeded the leave balance: these days are deducted from salary">Unpaid</span>
+                  )}
                 </div>
 
                 {l.reason && (
