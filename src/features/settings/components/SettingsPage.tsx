@@ -20,9 +20,10 @@ import { useSignInDomains } from '../hooks/useSignInDomains';
 import SignInSection from './SignInSection';
 import WorkWeekSection from './WorkWeekSection';
 import FormLayoutSection from './FormLayoutSection';
+import PayRunSetupSection from './PayRunSetupSection';
 
 /** Company-wide policies. More tabs are added here. */
-type SettingsTab = 'leave' | 'balances' | 'holidays' | 'work' | 'signin' | 'form';
+type SettingsTab = 'leave' | 'balances' | 'holidays' | 'work' | 'signin' | 'form' | 'payroll';
 
 interface TabDef {
   label: string;
@@ -36,6 +37,7 @@ const ADMIN_TABS: TabDef[] = [
   { label: 'Work Week', value: 'work' },
   { label: 'Sign-in', value: 'signin' },
   { label: 'Onboarding Form', value: 'form' },
+  { label: 'Payroll Setup', value: 'payroll' },
 ];
 // Leads manage only the onboarding form; the policy APIs are admin-only.
 const LEAD_TABS: TabDef[] = [{ label: 'Onboarding Form', value: 'form' }];
@@ -113,6 +115,7 @@ function AdminSettings() {
       {tab === 'work' && <WorkWeekSection policy={workPolicy} />}
       {tab === 'signin' && <SignInSection state={signInDomains} />}
       {tab === 'form' && <FormLayoutSection />}
+      {tab === 'payroll' && <PayRunSetupSection />}
     </SettingsFrame>
   );
 }

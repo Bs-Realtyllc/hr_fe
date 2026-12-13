@@ -1,6 +1,6 @@
 'use client';
-// "Pay Run Setup" tab on /payroll: PF/SSF rates and income tax slabs (payroll_settings),
-// plus each employee's retirement scheme and marital status (decide PF vs SSF and which slabs).
+// Payroll Setup section in Settings: PF/SSF statutory rates, income tax slabs,
+// and each employee's retirement scheme / marital status.
 import { useEffect, useState } from 'react';
 import { api, errorMessage } from '@/lib/api';
 import { showToast } from '@/lib/toast';
@@ -30,7 +30,9 @@ const RATE_FIELDS: { key: keyof Settings; label: string }[] = [
   { key: 'ssf_employer_rate', label: 'SSF — employer %' },
 ];
 
-export default function PayRunSetupTab({ canEdit }: { canEdit: boolean }) {
+// Admin-only section — canEdit is always true here; kept as a constant for clarity.
+export default function PayRunSetupSection() {
+  const canEdit = true;
   const [settings, setSettings] = useState<Settings | null>(null);
   const [saving, setSaving] = useState(false);
   const [employees, setEmployees] = useState<EmployeeRow[]>([]);
