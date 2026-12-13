@@ -131,7 +131,7 @@ export default function CyclesPage() {
         <div className="page-header"><div><h1>Review Cycles</h1><p className="text-muted">Access restricted to managers and admins</p></div></div>
         <div className="empty-state card">
           <span className="icon-mask empty-state-icon" style={{ WebkitMaskImage: 'url(/icons/sliders.svg)', maskImage: 'url(/icons/sliders.svg)' }} />
-          <p>You don't have permission to view this page.</p>
+          <p>You don&apos;t have permission to view this page.</p>
         </div>
       </div>
     );

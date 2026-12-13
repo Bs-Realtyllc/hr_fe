@@ -18,3 +18,6 @@ export const BACKEND_URL = API_URL.replace(/\/api$/, '');
 
 /** External learning-platform link shown in the sidebar; empty hides it. */
 export const LEARNING_URL = process.env.NEXT_PUBLIC_LEARNING_URL ?? '';
+
+/** Support contact email shown on error/404 pages; empty hides the button. */
+export const SUPPORT_EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? '';

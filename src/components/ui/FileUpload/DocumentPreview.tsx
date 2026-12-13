@@ -1,5 +1,6 @@
 "use client";
 
+import DOMPurify from "dompurify";
 import { useEffect, useRef, useState } from "react";
 // Type-only — a real `import * as pdfjsLib from "pdfjs-dist"` here would run
 // pdfjs-dist's module code during Next's build-time module graph walk, not
@@ -242,7 +243,7 @@ const DocumentPreview = ({ file }: DocumentPreviewProps) => {
                 [&_p]:mb-3 [&_h1]:mb-3 [&_h1]:text-xl
                 [&_h2]:mb-2 [&_h2]:text-lg [&_ul]:list-disc
                 [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5"
-            dangerouslySetInnerHTML={{ __html: html }}
+            dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(html) }}
         />
     );
 };
