@@ -8,6 +8,7 @@ import type { Gender, Profile } from "@/types";
 import { BSRealtyDropdown } from "@bsrealtyllc/design-system";
 import MaskIcon from "@/components/ui/MaskIcon";
 import { showToast } from "@/lib/toast";
+import { updateUser } from "@/lib/auth";
 
 const EmployeePersonalInformation = () => {
   const [loading, setLoading] = useState(true);
@@ -44,40 +45,40 @@ const EmployeePersonalInformation = () => {
   const [isEditingEmergency, setIsEditingEmergency] = useState(false);
 
   // fetch profile data
-  useEffect(() => {
-    async function loadProfileData() {
-      try {
-        setLoading(true);
-        const data = await profileService.getProfile();
-        setPersonalInfo({
-          name: data.name || "",
-          dob: data.dob || "",
-          gender: data.gender || "",
-          nationality: data.nationality || "",
-          discord_username: data.discord_username || ""
-        });
+  async function loadProfileData() {
+    try {
+      setLoading(true);
+      const data = await profileService.getProfile();
+      setPersonalInfo({
+        name: data.name || "",
+        dob: data.dob || "",
+        gender: data.gender || "",
+        nationality: data.nationality || "",
+        discord_username: data.discord_username || ""
+      });
 
-        setContactInfo({
-          companyEmail: data.email || "",
-          personalEmail: data.secondary_email || "",
-          phone: data.phone || "",
-          currentAddress: data.current_address || "",
-          permanentAddress: data.permanent_address || "",
-        });
+      setContactInfo({
+        companyEmail: data.email || "",
+        personalEmail: data.secondary_email || "",
+        phone: data.phone || "",
+        currentAddress: data.current_address || "",
+        permanentAddress: data.permanent_address || "",
+      });
 
-        setEmergencyInfo({
-          name: (data as any).emergency_contact_name || "",
-          relationship: (data as any).emergency_contact_relation || "",
-          email: (data as any).emergency_contact_email || "",
-          phone: (data as any).emergency_contact_phone || "",
-          address: (data as any).emergency_contact_address || "",
-        });
-      } catch (err: any) {
-        setError(err.message || "Failed to load profile");
-      } finally {
-        setLoading(false);
-      }
+      setEmergencyInfo({
+        name: (data as any).emergency_contact_name || "",
+        relationship: (data as any).emergency_contact_relation || "",
+        email: (data as any).emergency_contact_email || "",
+        phone: (data as any).emergency_contact_phone || "",
+        address: (data as any).emergency_contact_address || "",
+      });
+    } catch (err: any) {
+      setError(err.message || "Failed to load profile");
+    } finally {
+      setLoading(false);
     }
+  }
+  useEffect(() => {
     loadProfileData();
   }, []);
 
@@ -104,6 +105,17 @@ const EmployeePersonalInformation = () => {
     }
   }, [isEditingEmergency]);
 
+  //update localStoreage value
+  interface updateUserType {
+    name?:string;
+    email?:string;
+  }
+  const updateUserNameAndEmail = ({name, email}: updateUserType) =>{
+    const user = JSON.parse(localStorage.getItem('hr_user') || '{}')
+    if(name) user.name = name;
+    if(email) user.email = email;
+    updateUser(user)
+  }
   // Handlers for saving each section
   const handleSavePersonal = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -117,6 +129,7 @@ const EmployeePersonalInformation = () => {
       });
       setIsEditingPersonal(false);
       showToast("success", "Saved Successfully", { description: "Personal information updated successfully" });
+      updateUserNameAndEmail({ name: personalInfo.name });
     } catch (err: any) {
       showToast("error", err.message || "Failed to update information");
 
@@ -135,6 +148,7 @@ const EmployeePersonalInformation = () => {
       });
       setIsEditingContact(false);
       showToast("success", "Saved Successfully", { description: "Contact information updated successfully" });
+      updateUserNameAndEmail({ email: contactInfo.companyEmail });
     } catch (err: any) {
       showToast("error", err.message || "Failed to update information");
     }

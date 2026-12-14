@@ -74,42 +74,39 @@ const EmployeeEmployment = () => {
   };
 
   // Fetch profile data on mount
-  useEffect(() => {
-    async function loadProfileData() {
-      try {
-        setLoading(true);
-        const [data, designations, departments, employees] =
-          await Promise.all([
-            profileService.getProfile(),
-            api.get<DDType[]>("/designations"),
-            api.get<DDType[]>("/departments"),
-            api.get<EmployeesType[]>('/employees/names/staff')
-          ]);
+  async function loadProfileData() {
+    try {
+      setLoading(true);
+      const [data, designations, departments, employees] =
+        await Promise.all([
+          profileService.getProfile(),
+          api.get<DDType[]>("/designations"),
+          api.get<DDType[]>("/departments"),
+          api.get<EmployeesType[]>('/employees/names/staff')
+        ]);
+      setDepartmentOption(dropdownFormat(departments))
+      setDesignationOption(dropdownFormat(designations))
+      setEmployeesOption(dropdownFormat(employees))
 
+      setEmploymentDetails({
+        employmentId: (data as any).employee_id || (data as any).emp_id || '',
+        jobTitle: (data as any).designation_id || '',
+        department: (data as any).department_id || '',
+        startDate: (data as any).start_date || (data as any).joining_date || '',
+        workHours: (data as any).work_hours,
+      });
 
-
-        setDepartmentOption(dropdownFormat(departments))
-        setDesignationOption(dropdownFormat(designations))
-        setEmployeesOption(dropdownFormat(employees))
-
-        setEmploymentDetails({
-          employmentId: (data as any).employee_id || (data as any).emp_id || '',
-          jobTitle: (data as any).designation_id || '',
-          department: (data as any).department_id || '',
-          startDate: (data as any).start_date || (data as any).joining_date || '',
-          workHours: (data as any).work_hours,
-        });
-
-        setOrgInfo({
-          reportingManager: (data as any).manager_id || '',
-          workLocation: (data as any).work_location || (data as any).location || '',
-        });
-      } catch (err: any) {
-        setError(err.message || "Failed to load employment data");
-      } finally {
-        setLoading(false);
-      }
+      setOrgInfo({
+        reportingManager: (data as any).manager_id || '',
+        workLocation: (data as any).work_location || (data as any).location || '',
+      });
+    } catch (err: any) {
+      setError(err.message || "Failed to load employment data");
+    } finally {
+      setLoading(false);
     }
+  }
+  useEffect(() => {
     loadProfileData();
   }, []);
 
@@ -123,12 +120,13 @@ const EmployeeEmployment = () => {
         department_id: Number(employmentDetails.department),
         work_hours: employmentDetails.workHours,
       } as any);
-
+      showToast("success","Updated Employment details");
       setIsEditingEmployment(false);
       showToast("success", "Saved Successfully", { description: "Employment details updated successfully" });
     } catch (err: any) {
       showToast("error", err.message || "Failed to update employment details");
     }
+
   };
 
   const handleSaveOrg = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -186,7 +184,7 @@ const EmployeeEmployment = () => {
                 className="text-(--blue-dark-normal)!"
                 variant="text"
                 size="xs"
-                onClick={() => setIsEditingEmployment(false)}
+                onClick={() => {loadProfileData();setIsEditingEmployment(false)}}
               >
                 Cancel
               </Button> */}

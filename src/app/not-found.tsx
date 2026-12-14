@@ -1,9 +1,10 @@
 import Button from "@/components/ui/Button/Button";
+import { SUPPORT_EMAIL } from "@/config/env";
 import Link from "next/link";
 
 export default function NotFound() {
     return (
-        <div className="fixed w-full h-full flex justify-center items-center">
+        <div className="fixed inset-0 flex justify-center items-center">
             <div className="flex flex-col gap-4 items-center">
                 <img src="/images/error.png" alt="Error" width={150} height={150} />
 
@@ -13,7 +14,7 @@ export default function NotFound() {
                             404 Page not found
                         </h1>
                         <p className="text-[18px] font-normal text-(--gray-dark)">
-                            The page you’re looking for doesn’t exist or has been moved.
+                            The page you&apos;re looking for doesn&apos;t exist or has been moved.
                         </p>
                     </div>
 
@@ -21,11 +22,13 @@ export default function NotFound() {
                         <Link href="/">
                             <Button size="small">Go Home</Button>
                         </Link>
-                        <a href="mailto:support@yourdomain.com">
-                            <Button className="outline text-(--blue-sky-hover)!" variant="text" size="small">
-                                Contact Support
-                            </Button>
-                        </a>
+                        {SUPPORT_EMAIL && (
+                            <a href={`mailto:${SUPPORT_EMAIL}`}>
+                                <Button className="outline text-(--blue-sky-hover)!" variant="text" size="small">
+                                    Contact Support
+                                </Button>
+                            </a>
+                        )}
                     </div>
                 </div>
             </div>

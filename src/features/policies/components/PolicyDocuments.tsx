@@ -1,18 +1,29 @@
 'use client';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePermissions } from '@/hooks/usePermissions';
 import { BACKEND_URL } from '@/config/env';
 import { api } from '@/lib/api';
-import { useAuth } from '@/contexts/AuthContext';
 import PdfThumbnail from './PdfThumbnail';
 import Button from '@/components/ui/Button/Button';
 import MaskIcon from '@/components/ui/MaskIcon';
 import InputField from '@/components/ui/InputField/InputField';
-import {
-  initialMockFolders,
-  mockPolicies,
-} from '@/data/mockResources';
 import { Table, TableColumn } from '@/components/ui/Table';
+
+interface ResourceDocument {
+  id: number;
+  type: 'file' | 'folder';
+  title: string;
+  filePath: string | null;
+  uploadedBy: number | null;
+  isActive: boolean;
+  category: string | null;
+  sizeBytes: number | null;
+  isPinned: boolean;
+  parentId: number | null;
+  createdAt: string;
+  updatedAt: string;
+  uploaded_by_name: string | null;
+}
 
 interface Policy {
   id: number;
@@ -26,8 +37,11 @@ interface Policy {
   created_at: string;
   date_modified?: string | null;
   file_size?: string | number | null;
+  size_bytes?: number | null;
   is_pinned: boolean | number;
 }
+
+type SupportedFileExtension = 'pdf' | 'docx' | 'pptx';
 
 interface Acknowledgement {
   id: number;
@@ -52,7 +66,14 @@ interface PolicyFolder {
   id: number;
   name: string;
   description: string;
-  fileCount: number;
+  fileCount: number | null;
+}
+
+function formatFileSize(sizeBytes: number | null) {
+  if (sizeBytes === null) return null;
+  if (sizeBytes < 1024) return `${sizeBytes} B`;
+  if (sizeBytes < 1024 * 1024) return `${(sizeBytes / 1024).toFixed(1)} KB`;
+  return `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function fmtDate(d: string) {
@@ -61,21 +82,21 @@ function fmtDate(d: string) {
 
 function titleFromFilename(filename: string) {
   return filename
-    .replace(/\.pdf$/i, '')
+    .replace(/\.(pdf|docx|pptx)$/i, '')
     .replace(/[_-]+/g, ' ')
     .trim();
 }
 
-function isRecent(dateStr: string) {
-  const ageMs = Date.now() - new Date(dateStr).getTime();
-  return ageMs < 2 * 24 * 60 * 60 * 1000; // 2 days
+function getFileExtension(filename: string): SupportedFileExtension {
+  const extension = filename.match(/\.(pdf|docx|pptx)$/i)?.[1]?.toLowerCase();
+  return extension === 'docx' || extension === 'pptx' ? extension : 'pdf';
 }
 
-function slugify(text: string) {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '') || 'document';
+function policyFilename(policy: Policy) {
+  const extension = getFileExtension(policy.file_path);
+  return policy.title.toLowerCase().endsWith(`.${extension}`)
+    ? policy.title
+    : `${policy.title}.${extension}`;
 }
 
 interface PolicyDocumentsProps {
@@ -91,17 +112,17 @@ export default function PolicyDocuments({
   category,
   requiresSignature = true,
 }: PolicyDocumentsProps) {
-  const { user } = useAuth(); // name shown as uploader on mock documents
   const { isAdmin } = usePermissions();
-  const [policies, setPolicies] = useState<Policy[]>(mockPolicies);
-  const mockFilesRef = useRef<Record<string, File>>({});
+  const [policies, setPolicies] = useState<Policy[]>([]);
   const [thumbnailUrls, setThumbnailUrls] = useState<Record<number, string>>({});
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [previewFor, setPreviewFor] = useState<{ title: string; url: string } | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [error, setError] = useState('');
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [deletingFolderId, setDeletingFolderId] = useState<number | null>(null);
   const [pinningId, setPinningId] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [myAcks, setMyAcks] = useState<Acknowledgement[]>([]);
@@ -138,7 +159,7 @@ export default function PolicyDocuments({
 
   const [selectedPolicyIds, setSelectedPolicyIds] = useState<number[]>([])
 
-  const [folders, setFolders] = useState<PolicyFolder[]>(initialMockFolders);
+  const [folders, setFolders] = useState<PolicyFolder[]>([]);
   const [showCreateFolder, setShowCreateFolder] = useState(false);
   const [folderName, setFolderName] = useState("");
   const [folderDescription, setFolderDescription] = useState("");
@@ -146,214 +167,136 @@ export default function PolicyDocuments({
   const folderDropdownRefs = useRef<Record<number | string, HTMLDivElement | null>>({});
   const [activeFolder, setActiveFolder] = useState<PolicyFolder | null>(null);
 
-  const policyColumns: TableColumn<Policy>[] = [
-    {
-      key: 'title',
-      title: 'Name',
-      headerRender: () => (
-        <div className="flex items-center gap-2">
-          Name
-          <button
-            type="button"
-            aria-label="Sort by name"
-            onClick={() => {
-              if (sortField !== 'name') {
-                setSortField('name');
-                setSortDirection('asc');
-              } else {
-                setSortDirection(prev =>
-                  prev === 'asc' ? 'desc' : 'asc'
-                );
-              }
-            }}
-            className="bg-(--gray-normal) rounded-full h-[22px] w-[22px] flex items-center justify-center"
-          >
-            <span
-              className="inline-block h-4 w-4 bg-(--soft-white-light)"
-              style={{
-                WebkitMaskImage: 'url(/icons/arrow-up.svg)',
-                maskImage: 'url(/icons/arrow-up.svg)',
-                maskRepeat: 'no-repeat',
-                maskPosition: 'center',
-                maskSize: 'contain',
-                transform:
-                  sortField === 'name' && sortDirection === 'desc'
-                    ? 'rotate(180deg)'
-                    : 'rotate(0deg)',
-              }}
-            />
-          </button>
-        </div>
-      ),
-      render: (p) => (
-        <div className="flex items-center gap-3">
-          <PdfIcon />
-          <span className="">
-            {p.title.toLowerCase().endsWith('.pdf')
-              ? p.title
-              : `${p.title}.pdf`}
-          </span>
-        </div>
-      ),
-    },
-    {
-      key: 'uploaded_by_name',
-      title: 'Owner',
+  const loadDocuments = useCallback(async (folder: PolicyFolder | null = activeFolder) => {
+    const query = folder ? `?parentId=${folder.id}` : '';
+    const documents = await api.get<ResourceDocument[]>(`/documents${query}`);
+    const categoryDocuments = category && category !== 'policy'
+      ? documents.filter(document => document.category === category)
+      : documents;
 
-    },
-    {
-      key: 'date_modified',
-      title: 'Date Modified',
-      render: (p) => (
-        <span >
-          {p.date_modified
-            ? fmtDate(p.date_modified)
-            : p.created_at
-              ? fmtDate(p.created_at)
-              : 'N/A'}
-        </span>
-      ),
-    },
-    {
-      key: 'file_size',
-      title: 'File Size',
-    },
-    {
-      key: 'actions',
-      title: '',
-      align: 'center',
+    setPolicies(categoryDocuments
+      .filter(document => document.type === 'file')
+      .map(document => ({
+        id: document.id,
+        type: document.type,
+        category: document.category || '',
+        title: document.title,
+        file_path: document.filePath || '',
+        folder_path: folder?.name || null,
+        version: 1,
+        uploaded_by_name: document.uploaded_by_name,
+        created_at: document.createdAt,
+        date_modified: document.updatedAt,
+        file_size: formatFileSize(document.sizeBytes),
+        size_bytes: document.sizeBytes,
+        is_pinned: document.isPinned,
+      })));
 
-      render: (p) => (
-        selectedPolicyIds.includes(p.id) ? (
-          <button
-            type="button"
-            aria-label="Unselect file"
-            onClick={() => toggleSelectPolicy(p.id)}
-            className="rounded-md hover:bg-(--blue-dark-light) transition-colors mx-auto block "
-          >
-            <img
-              src="/icons/square-check.svg"
-              alt="Selected"
-              className="w-5 h-5"
-            />
-          </button>
-        ) : (
-          <div
-            ref={activeDropdown === p.id ? dropdownRef : null}
-            className="relative inline-block"
-          >
-            <button
-              type="button"
-              aria-label={`Actions for ${p.title}`}
-              aria-expanded={activeDropdown === p.id}
-              onClick={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                const spaceBelow = window.innerHeight - rect.bottom;
+    let countFailed = false;
+    const folderDocuments = categoryDocuments.filter(document => document.type === 'folder');
+    const foldersWithCounts = await Promise.all(folderDocuments.map(async document => {
+      try {
+        const children = await api.get<ResourceDocument[]>(`/documents?parentId=${document.id}`);
+        return {
+          id: document.id,
+          name: document.title,
+          description: document.category || '',
+          fileCount: children.filter(child => child.type === 'file').length,
+        };
+      } catch (countError) {
+        console.error(`Failed to load file count for "${document.title}":`, countError);
+        countFailed = true;
+        return {
+          id: document.id,
+          name: document.title,
+          description: document.category || '',
+          fileCount: null,
+        };
+      }
+    }));
 
-                setDropdownDirection(
-                  spaceBelow < 190 ? 'up' : 'down'
-                );
+    setFolders(foldersWithCounts);
+    if (countFailed) setError('Could not load file counts for one or more folders.');
+  }, [activeFolder, category]);
 
-                setActiveDropdown(prev =>
-                  prev === p.id ? null : p.id
-                );
-              }}
-              className="rounded-md hover:bg-(--blue-dark-light) flex items-center "
-            >
-              <MaskIcon src='/icons/three-dots.svg' size={24} />
-            </button>
+  useEffect(() => {
+    setLoading(true);
+    setError('');
+    loadDocuments().catch(loadError => {
+      console.error('Failed to load resources:', loadError);
+      setPolicies([]);
+      setFolders([]);
+      setError('Could not load resources. Please try again.');
+    }).finally(() => setLoading(false));
+  }, [loadDocuments]);
 
-            {activeDropdown === p.id && (
-              <div
-                className={`absolute right-0 w-[264px] bg-(--soft-white-light-active) border border-(--white-light-hover) rounded-lg z-[100] p-3 text-left shadow-lg ${dropdownDirection === 'up'
-                  ? 'bottom-full mb-1'
-                  : 'top-full mt-1'
-                  }`}
-              >
-                {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      toggleSelectPolicy(p.id);
-                      setActiveDropdown(null);
-                    }}
-                    className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
-                  >
-                    <img src="/icons/square-check.svg" alt="" className="w-4 h-4" />
-                    Select
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => previewPolicy(p)}
-                  className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
-                >
-                  <img src="/icons/eye.svg" alt="" className="w-4 h-4" />
-                  Preview
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => downloadPolicy(p)}
-                  className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
-                >
-                  <img src="/icons/download.svg" alt="" className="w-4 h-4" />
-                  Download
-                </button>
-
-                {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(p)}
-                    disabled={deletingId === p.id}
-                    className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
-                  >
-                    <MaskIcon src="/icons/trash-2.svg" size={16} />
-                    {deletingId === p.id ? 'Deleting…' : 'Delete'}
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        )
-      ),
-    },
-  ];
-
-  // create folder
-  const createFolder = () => {
+  const createFolder = async () => {
     if (!folderName.trim()) {
       setError('Please enter a folder name.');
       return;
-    };
-
-    const selectedIds = [...selectedPolicyIds];
-    const newFolderName = folderName.trim();
-
-    //move selected files into new folder
-    setPolicies(currentPolicies =>
-      currentPolicies.map(policy =>
-        selectedIds.includes(policy.id)
-          ? { ...policy, folder_path: newFolderName }
-          : policy
-      )
-    );
-
-    const newFolder: PolicyFolder = {
-      id: Date.now(),
-      name: newFolderName,
-      description: folderDescription,
-      fileCount: selectedIds.length,
     }
-    // Prepend the new folder to your state list
-    setFolders((prevFolders) => [newFolder, ...prevFolders]);
-    // Reset form and close modal
-    setSelectedPolicyIds([]);
-    setFolderName('');
-    setFolderDescription('');
-    setShowCreateFolder(false);
+
+    const formData = new FormData();
+    formData.append('type', 'folder');
+    formData.append('title', folderName.trim());
+    formData.append('category', folderDescription.trim());
+    if (activeFolder) formData.append('parentId', String(activeFolder.id));
+
+    setUploading(true);
     setError('');
+    try {
+      const createdFolder = await api.postForm<{ id: number }>(
+        '/documents',
+        formData
+      );
+      if (selectedPolicyIds.length > 0) {
+        await Promise.all(
+          selectedPolicyIds.map(id =>
+            api.patch(`/documents/${id}/move`, {
+              newParentId: createdFolder.id,
+            })
+          )
+        );
+        setSelectedPolicyIds([]);
+      }
+
+      await loadDocuments();
+      setFolderName('');
+      setFolderDescription('');
+      setShowCreateFolder(false);
+
+    } catch (createError) {
+      console.error('Failed to create resource folder:', createError);
+      setError(createError instanceof Error ? createError.message : 'Could not create folder.');
+
+      await loadDocuments().catch(console.error);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  async function downloadFolderFiles(folder: PolicyFolder) {
+    setOpenFolderId(null);
+    setError('');
+    try {
+      const contents = await api.get<ResourceDocument[]>(`/documents?parentId=${folder.id}`);
+      const files = contents.filter(document => document.type === 'file');
+      if (files.length === 0) {
+        setError(`There are no files in "${folder.name}".`);
+        return;
+      }
+
+      for (const file of files) {
+        const extension = getFileExtension(file.filePath || '');
+        const title = file.title.toLowerCase().endsWith(`.${extension}`)
+          ? file.title
+          : `${file.title}.${extension}`;
+        await downloadFile(title, 'documents', file.id);
+      }
+    } catch (downloadError) {
+      console.error('Failed to download folder resources:', downloadError);
+      setError(downloadError instanceof Error ? downloadError.message : 'Could not download folder files.');
+    }
   }
 
   useEffect(() => {
@@ -411,20 +354,6 @@ export default function PolicyDocuments({
     api.get<Acknowledgement[]>('/policies/acknowledgements/mine').then(setMyAcks).catch(() => { });
   useEffect(() => { if (requiresSignature && !isAdmin) loadMyAcks(); }, [requiresSignature, isAdmin]);
 
-  const load = () => {
-
-    setPolicies(
-      mockPolicies.filter(
-        policy =>
-          !category ||
-          category === 'policy' ||
-          policy.category === category
-      )
-    );
-    setLoading(false);
-  };
-
-  useEffect(() => { load(); }, [category]);
   const filteredPolicies = policies.filter((policy) => {
     const matchesSearch = policy.title
       .toLowerCase()
@@ -437,87 +366,74 @@ export default function PolicyDocuments({
     return matchesSearch && matchesFolder;
   });
 
-  function handleFilePicked(
-    e: React.ChangeEvent<HTMLInputElement>
-  ) {
-    const files = Array.from(e.target.files || []);
-    e.target.value = '';
-
+  async function handleFiles(files: File[]) {
     if (!files.length) return;
 
-    // Accept PDF files even if the browser does not provide the MIME type.
-    const pdfFiles = files.filter(file =>
-      file.type === 'application/pdf' ||
-      file.name.toLowerCase().endsWith('.pdf')
-    );
+    const unsupportedFiles = files.filter(file => !/\.(pdf|docx|pptx)$/i.test(file.name));
+    if (unsupportedFiles.length > 0) {
+      setError('Please select PDF, DOCX, or PPTX files only.');
+      return;
+    }
 
-    if (!pdfFiles.length) {
-      setError('No PDF files found in the selected folder.');
+    const oversizedFiles = files.filter(file => file.size > 10 * 1024 * 1024);
+    if (oversizedFiles.length > 0) {
+      setError('Each file must be 10 MB or smaller.');
       return;
     }
 
     setUploading(true);
     setError('');
-
     try {
-      const newPolicies = pdfFiles.map((picked, index): Policy => {
-        const id = Date.now() * 1000 + index;
-        const title = titleFromFilename(picked.name);
-        const relativePath = (
-          picked as File & { webkitRelativePath?: string }
-        ).webkitRelativePath;
-        const folderPath = activeFolder
-          ? activeFolder.name
-          : relativePath
-            ? relativePath.split('/').slice(0, -1).join('/')
-            : '';
-        const filePath = `mock-${id}-${picked.name}`;
-        mockFilesRef.current[filePath] = picked;
-
-        return {
-          id,
-          type: slugify(title),
-          category: category || 'general',
-          title,
-          file_path: filePath,
-          folder_path: folderPath || null,
-          version: 1,
-          uploaded_by_name: user?.name || 'Admin',
-          created_at: new Date().toISOString(),
-          date_modified: new Date().toISOString(),
-          file_size: `${(picked.size / (1024 * 1024)).toFixed(1)} MB`,
-          is_pinned: false,
-        };
-      });
-
-      setPolicies(currentPolicies => [...newPolicies, ...currentPolicies]);
+      for (const file of files) {
+        const title = titleFromFilename(file.name);
+        const formData = new FormData();
+        formData.append('type', 'file');
+        formData.append('title', title);
+        formData.append('category', category || 'general');
+        if (activeFolder) formData.append('parentId', String(activeFolder.id));
+        formData.append('file', file);
+        await api.postForm<{ id: number }>('/documents', formData);
+      }
+    } catch (uploadError) {
+      console.error('Failed to upload resource file:', uploadError);
+      setError(uploadError instanceof Error ? uploadError.message : 'Could not upload files.');
     } finally {
-      setUploading(false);
+      try {
+        await loadDocuments();
+      } catch (refreshError) {
+        console.error('Failed to refresh resources after upload:', refreshError);
+        setError('Files may have uploaded, but the resource list could not be refreshed.');
+      } finally {
+        setUploading(false);
+      }
     }
   }
 
-  async function getPdfBlob(
-    folder: 'policies' | 'policy-acks',
-    filePath: string
-  ): Promise<Blob> {
-    if (folder === 'policies' && mockFilesRef.current[filePath]) {
-      return mockFilesRef.current[filePath];
-    }
+  function handleFilePicked(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    void handleFiles(files);
+  }
 
-    // Uploaded files are served from the backend origin, outside /api.
-    const blob = await api.download(
-      `${BACKEND_URL}/uploads/${folder}/${encodeURIComponent(filePath)}`
-    );
+  async function getFileBlob(
+    folder: 'documents' | 'policy-acks',
+    filePath: string | number
+  ): Promise<Blob> {
+    // Documents stream from the API; signed acknowledgements are served from
+    // the backend origin, outside /api.
+    const blob = await api.download(folder === 'documents'
+      ? `/documents/${filePath}/file`
+      : `${BACKEND_URL}/uploads/policy-acks/${encodeURIComponent(String(filePath))}`);
 
     if (!blob.size) {
-      throw new Error('Empty PDF file');
+      throw new Error('Empty file');
     }
 
     return blob;
   }
 
   useEffect(() => {
-    if (fileView !== 'grid' || !isAdmin || policies.length === 0) {
+    if (fileView !== 'grid' || policies.length === 0) {
       setThumbnailUrls({});
       return;
     }
@@ -528,19 +444,21 @@ export default function PolicyDocuments({
 
     async function loadThumbnails() {
       const thumbnails = await Promise.all(
-        policies.map(async policy => {
-          try {
-            const blob = await getPdfBlob('policies', policy.file_path);
-            if (cancelled) return null;
+        policies
+          .filter(policy => getFileExtension(policy.file_path) === 'pdf')
+          .map(async policy => {
+            try {
+              const blob = await getFileBlob('documents', policy.id);
+              if (cancelled) return null;
 
-            const url = URL.createObjectURL(blob);
-            objectUrls.push(url);
-            return [policy.id, url] as const;
-          } catch (error) {
-            console.error(`Could not load PDF thumbnail for "${policy.title}".`, error);
-            return null;
-          }
-        })
+              const url = URL.createObjectURL(blob);
+              objectUrls.push(url);
+              return [policy.id, url] as const;
+            } catch (error) {
+              console.error(`Could not load PDF thumbnail for "${policy.title}".`, error);
+              return null;
+            }
+          })
       );
 
       if (!cancelled) {
@@ -569,14 +487,14 @@ export default function PolicyDocuments({
 
   async function previewFile(
     title: string,
-    folder: 'policies' | 'policy-acks',
-    filePath: string
+    folder: 'documents' | 'policy-acks',
+    filePath: string | number
   ) {
     try {
       setError('');
       setPreviewLoading(true);
 
-      const blob = await getPdfBlob(folder, filePath);
+      const blob = await getFileBlob(folder, filePath);
       const blobUrl = URL.createObjectURL(blob);
 
       setPreviewFor({
@@ -595,7 +513,11 @@ export default function PolicyDocuments({
 
   function previewPolicy(p: Policy) {
     setActiveDropdown(null);
-    previewFile(p.title, 'policies', p.file_path);
+    if (getFileExtension(p.file_path) !== 'pdf') {
+      downloadPolicy(p);
+      return;
+    }
+    previewFile(p.title, 'documents', p.id);
   }
 
   function previewSubmission(sub: Submission, policyTitle: string) {
@@ -616,20 +538,18 @@ export default function PolicyDocuments({
 
   async function downloadFile(
     title: string,
-    folder: 'policies' | 'policy-acks',
-    filePath: string
+    folder: 'documents' | 'policy-acks',
+    filePath: string | number
   ) {
     try {
       setError('');
 
-      const blob = await getPdfBlob(folder, filePath);
+      const blob = await getFileBlob(folder, filePath);
       const blobUrl = URL.createObjectURL(blob);
 
       const link = document.createElement('a');
       link.href = blobUrl;
-      link.download = title.toLowerCase().endsWith('.pdf')
-        ? title
-        : `${title}.pdf`;
+      link.download = title;
 
       document.body.appendChild(link);
       link.click();
@@ -637,14 +557,14 @@ export default function PolicyDocuments({
 
       setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
     } catch (error) {
-      console.error('Download PDF error:', error);
+      console.error('Download file error:', error);
       setError(`Could not download "${title}".`);
     }
   }
 
   function downloadPolicy(p: Policy) {
     setActiveDropdown(null);
-    downloadFile(p.title, 'policies', p.file_path);
+    downloadFile(policyFilename(p), 'documents', p.id);
   }
 
   function startSigning(p: Policy) {
@@ -717,33 +637,52 @@ export default function PolicyDocuments({
     }
   }
 
-  function togglePin(p: Policy) {
+  async function togglePin(p: Policy) {
     const nextPinned = !p.is_pinned;
     setPinningId(p.id);
     try {
+      await api.put(`/documents/${p.id}/pin`, { pinned: nextPinned });
       setPolicies(currentPolicies =>
         currentPolicies.map(policy =>
           policy.id === p.id ? { ...policy, is_pinned: nextPinned } : policy
         )
       );
-    } catch {
-      setError('Could not update pin. Please try again.');
+    } catch (pinError) {
+      console.error('Failed to update document pin:', pinError);
+      setError(pinError instanceof Error ? pinError.message : 'Could not update pin.');
     } finally {
       setPinningId(null);
     }
   }
 
-  function handleDelete(p: Policy) {
-    if (!window.confirm(`Remove "${p.title}" from this mock list? Backend files are not changed.`)) return;
+  async function handleDelete(p: Policy) {
+    if (!window.confirm(`Delete "${p.title}" from shared resources? This cannot be undone.`)) return;
     setDeletingId(p.id);
+    setError('');
     try {
-      // await api.delete(`/policies/${p.id}`);
-      setPolicies(currentPolicies => currentPolicies.filter(policy => policy.id !== p.id));
-      delete mockFilesRef.current[p.file_path];
-    } catch {
-      setError('Could not remove this document from the mock list.');
+      await api.delete(`/documents/${p.id}`);
+      await loadDocuments();
+    } catch (deleteError) {
+      console.error('Failed to delete resource document:', deleteError);
+      setError(deleteError instanceof Error ? deleteError.message : 'Could not delete document.');
     } finally {
       setDeletingId(null);
+    }
+  }
+
+  async function handleDeleteFolder(folder: PolicyFolder) {
+    if (!window.confirm(`Delete "${folder.name}" and its contents? This cannot be undone.`)) return;
+    setDeletingFolderId(folder.id);
+    setError('');
+    try {
+      await api.delete(`/documents/${folder.id}`);
+      setOpenFolderId(null);
+      await loadDocuments();
+    } catch (deleteError) {
+      console.error('Failed to delete resource folder:', deleteError);
+      setError(deleteError instanceof Error ? deleteError.message : 'Could not delete folder.');
+    } finally {
+      setDeletingFolderId(null);
     }
   }
 
@@ -760,6 +699,11 @@ export default function PolicyDocuments({
         break;
 
       case 'modified':
+        comparison =
+          new Date(a.date_modified || a.created_at).getTime() -
+          new Date(b.date_modified || b.created_at).getTime();
+        break;
+
       case 'uploaded':
         comparison =
           new Date(a.created_at).getTime() -
@@ -767,13 +711,219 @@ export default function PolicyDocuments({
         break;
 
       case 'size':
-        // File size is not currently provided by your Policy API.
-        comparison = 0;
+        comparison = (a.size_bytes ?? -1) - (b.size_bytes ?? -1);
         break;
     }
 
-    return sortDirection === 'asc' ? comparison : -comparison;
+    if (comparison === 0) {
+      comparison = a.title.localeCompare(b.title, undefined, { sensitivity: 'base' });
+    }
+
+    return Boolean(b.is_pinned) === Boolean(a.is_pinned)
+      ? sortDirection === 'asc' ? comparison : -comparison
+      : Number(Boolean(b.is_pinned)) - Number(Boolean(a.is_pinned));
   });
+
+  const policyColumns: TableColumn<Policy>[] = [
+    {
+      key: 'title',
+      title: 'Name',
+      width: '40%',
+      headerRender: () => (
+        <div className="flex items-center gap-2">
+          Name
+          <button
+            type="button"
+            aria-label={`Sort by name ${sortDirection === 'asc' ? 'ascending' : 'descending'}`}
+            onClick={() => {
+              if (sortField !== 'name') {
+                setSortField('name');
+                setSortDirection('asc');
+              } else {
+                setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
+              }
+            }}
+            className="bg-(--gray-normal) p-1 rounded-full h-[22px] w-[22px] flex items-center justify-center"
+          >
+            <span
+              className="inline-block h-4 w-4 bg-(--soft-white-light)"
+              style={{
+                WebkitMaskImage: 'url(/icons/arrow-up.svg)',
+                maskImage: 'url(/icons/arrow-up.svg)',
+                WebkitMaskRepeat: 'no-repeat',
+                maskRepeat: 'no-repeat',
+                WebkitMaskPosition: 'center',
+                maskPosition: 'center',
+                WebkitMaskSize: 'contain',
+                maskSize: 'contain',
+                transform:
+                  sortField === 'name' && sortDirection === 'desc'
+                    ? 'rotate(180deg)'
+                    : 'rotate(0deg)',
+              }}
+            />
+          </button>
+        </div>
+      ),
+      render: (p) => (
+        <div className="flex items-center gap-3">
+          <DocumentIcon extension={getFileExtension(p.file_path)} />
+          <span className="text-[14px] font-medium text-(--gray-darker)">
+            {policyFilename(p)}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: 'uploaded_by_name',
+      title: 'Owner',
+      className: 'hidden lg:table-cell',
+      render: (p) => p.uploaded_by_name || 'Admin',
+    },
+    {
+      key: 'date_modified',
+      title: 'Date Modified',
+      className: 'hidden lg:table-cell',
+      render: (p) =>
+        p.date_modified
+          ? fmtDate(p.date_modified)
+          : p.created_at
+            ? fmtDate(p.created_at)
+            : 'N/A',
+    },
+    {
+      key: 'file_size',
+      title: 'File Size',
+      className: 'hidden lg:table-cell',
+      render: (p) => p.file_size || 'N/A',
+    },
+    {
+      key: 'actions',
+      title: '',
+      align: 'center',
+      width: '80px',
+      render: (p) => (
+        selectedPolicyIds.includes(p.id) ? (
+          <button
+            type="button"
+            aria-label="Unselect file"
+            onClick={() => toggleSelectPolicy(p.id)}
+            className="p-1 rounded-md hover:bg-(--blue-dark-light) mx-auto block"
+          >
+            <img
+              src="/icons/square-check.svg"
+              alt="Selected"
+              className="w-5 h-5"
+            />
+          </button>
+        ) : (
+          <div
+            ref={activeDropdown === p.id ? dropdownRef : null}
+            className="relative inline-block"
+          >
+            <button
+              type="button"
+              aria-label={`Actions for ${p.title}`}
+              aria-expanded={activeDropdown === p.id}
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const spaceBelow = window.innerHeight - rect.bottom;
+
+                setDropdownDirection(
+                  spaceBelow < 190 ? 'up' : 'down'
+                );
+
+                setActiveDropdown(prev =>
+                  prev === p.id ? null : p.id
+                );
+              }}
+              className="p-1 rounded-md hover:bg-(--blue-dark-light)"
+            >
+              <span
+                className="inline-block h-6 w-6 bg-(--gray-normal)"
+                style={{
+                  WebkitMaskImage: 'url(/icons/dots-menu.svg)',
+                  maskImage: 'url(/icons/dots-menu.svg)',
+                  WebkitMaskRepeat: 'no-repeat',
+                  maskRepeat: 'no-repeat',
+                  WebkitMaskPosition: 'center',
+                  maskPosition: 'center',
+                  WebkitMaskSize: 'contain',
+                  maskSize: 'contain',
+                }}
+              />
+            </button>
+
+            {activeDropdown === p.id && (
+              <div
+                className={`absolute right-0 w-[264px] bg-(--soft-white-light-active) border border-(--white-light-hover) rounded-lg z-[100] p-3 text-left shadow-lg ${dropdownDirection === 'up'
+                  ? 'bottom-full mb-1'
+                  : 'top-full mt-1'
+                  }`}
+              >
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      toggleSelectPolicy(p.id);
+                      setActiveDropdown(null);
+                    }}
+                    className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
+                  >
+                    <img
+                      src="/icons/square-check.svg"
+                      alt=""
+                      className="w-4 h-4"
+                    />
+                    Select
+                  </button>
+                )}
+
+                {getFileExtension(p.file_path) === 'pdf' && (
+                  <button
+                    type="button"
+                    onClick={() => previewPolicy(p)}
+                    className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
+                  >
+                    <img src="/icons/eye.svg" alt="" className="w-4 h-4" />
+                    Preview
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => downloadPolicy(p)}
+                  className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
+                >
+                  <img
+                    src="/icons/download.svg"
+                    alt=""
+                    className="w-4 h-4"
+                  />
+                  Download
+                </button>
+
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveDropdown(null);
+                      void handleDelete(p);
+                    }}
+                    disabled={deletingId === p.id}
+                    className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
+                  >
+                    <MaskIcon src="/icons/trash-2.svg" size={16} />
+                    {deletingId === p.id ? 'Deleting…' : 'Delete'}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )
+      ),
+    },
+  ];
 
   const sortOptions = [
     { label: 'Name', field: 'name' },
@@ -807,34 +957,36 @@ export default function PolicyDocuments({
     ],
   };
 
-  const PdfIcon = () => (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 18"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-    >
-      <path
-        d="M13 5H9V1L13 5ZM9 1H3C2.45 1 2 1.45 2 2V16C2 16.55 2.45 17 3 17H13C13.55 17 14 16.55 14 16V5L9 1Z"
-        stroke="#A51D1D"
-        strokeWidth="1.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-
-      <text
-        x="8"
-        y="12"
-        textAnchor="middle"
-        fontSize="4.5"
-        fontWeight="bold"
-        fill="#A51D1D"
+  const DocumentIcon = ({ extension }: { extension: SupportedFileExtension }) => {
+    const color = extension === 'pdf' ? '#A51D1D' : extension === 'docx' ? '#235E94' : '#C2410C';
+    return (
+      <svg
+        width="16"
+        height="18"
+        viewBox="0 0 16 18"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
       >
-        PDF
-      </text>
-    </svg>
-  );
+        <path
+          d="M13 5H9V1L13 5ZM9 1H3C2.45 1 2 1.45 2 2V16C2 16.55 2.45 17 3 17H13C13.55 17 14 16.55 14 16V5L9 1Z"
+          stroke={color}
+          strokeWidth="1.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <text
+          x="8"
+          y="12"
+          textAnchor="middle"
+          fontSize="4.5"
+          fontWeight="bold"
+          fill={color}
+        >
+          {extension.toUpperCase()}
+        </text>
+      </svg>
+    );
+  };
 
   function fmtDate(d: string) {
     return new Date(d).toLocaleDateString('en-US', {
@@ -849,15 +1001,13 @@ export default function PolicyDocuments({
   const hasContent = activeFolder
     ? hasPolicies
     : hasPolicies || hasFolders;
-  const showGridView = activeFolder
-    ? fileView === 'grid'
-    : hasFolders || fileView === 'grid';
+  const showGridView = hasFolders || fileView === 'grid';
   return (
 
     <div className=' w-full flex flex-col gap-5 mt-5 '>
 
       {activeFolder && (
-        <div className="flex px-3 items-center gap-2 text-[14px] font-medium ">
+        <div className="flex px-3 items-center gap-2 text-[14px] font-medium">
           <button
             type="button"
             onClick={() => {
@@ -1084,37 +1234,33 @@ export default function PolicyDocuments({
 
       <div className="h-full">
 
-        <div className='' style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        {isAdmin && (
 
+          <>
+            {/* Individual document input */}
+            <input
+              ref={individualFileInputRef}
+              type="file"
+              accept=".pdf,.docx,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+              multiple
+              style={{ display: 'none' }}
+              onChange={handleFilePicked}
+            />
 
+            {/* Folder input */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,.docx,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+              multiple
+              // @ts-expect-error Non-standard browser attribute
+              webkitdirectory=""
+              style={{ display: 'none' }}
+              onChange={handleFilePicked}
+            />
+          </>
+        )}
 
-          {isAdmin && (
-
-            <>
-              {/* Individual PDF input */}
-              <input
-                ref={individualFileInputRef}
-                type="file"
-                accept=".pdf,application/pdf"
-                multiple
-                style={{ display: 'none' }}
-                onChange={handleFilePicked}
-              />
-
-              {/* Folder input */}
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                // @ts-expect-error Non-standard browser attribute
-                webkitdirectory=""
-                style={{ display: 'none' }}
-                onChange={handleFilePicked}
-              />
-            </>
-          )}
-
-        </div>
 
         {error && (
           <p style={{ color: 'var(--color-error)', fontSize: 13, marginBottom: 12 }}>{error}</p>
@@ -1125,28 +1271,47 @@ export default function PolicyDocuments({
           <p className="text-muted" style={{ fontSize: 13.5 }}>Loading…</p>
         ) : !hasContent && policies.length === 0 ? (
 
-          <div className="w-full h-full rounded-lg bg-(--soft-white-light) flex flex-col items-center justify-center ">
-            {/* Empety state */}
+          <div className="w-full h-full rounded-lg bg-(--soft-white-light) flex flex-col items-center justify-center">
+            {/* Empty state */}
             {isAdmin ? (
-              <div className="rounded-xl border border-dashed border-(--white-dark) py-10 px-32 flex justify-center"
-                style={{
-                  width: "514px",
-                  height: "272px",
-                  gap: "10px",
-                  paddingTop: "40px",
-                  paddingRight: "128px",
-                  paddingBottom: "40px",
-                  paddingLeft: "128px",
-                  backgroundImage: `url("data:image/svg+xml,%3csvg width='100%25' height='100%25' xmlns='http://www.w3.org/2000/svg'%3e%3crect width='100%25' height='100%25' fill='none' rx='12' ry='12' stroke='%239ca3af' stroke-width='1' stroke-dasharray='10%2c 4' stroke-dashoffset='0' stroke-linecap='square'/%3e%3csvg%3e")`,
-                  backgroundClip: "padding-box"
-                }}>
-                <div className=' w-[252px] flex flex-col gap-3 items-center'>
+              <div
+                onDragEnter={event => {
+                  event.preventDefault();
+                  if (!uploading && event.dataTransfer.types.includes('Files')) {
+                    setIsDraggingFiles(true);
+                  }
+                }}
+                onDragOver={event => {
+                  event.preventDefault();
+                  if (!uploading) event.dataTransfer.dropEffect = 'copy';
+                }}
+                onDragLeave={event => {
+                  const nextTarget = event.relatedTarget;
+                  if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) {
+                    setIsDraggingFiles(false);
+                  }
+                }}
+                onDrop={event => {
+                  event.preventDefault();
+                  setIsDraggingFiles(false);
+                  if (!uploading) handleFiles(Array.from(event.dataTransfer.files));
+                }}
+                className={`m-4 flex h-[272px] max-w-[514px] items-center justify-center rounded-xl border-2 border-dashed p-8 transition-colors ${isDraggingFiles
+                  ? 'border-(--blue-dark-normal) bg-(--blue-sky-light)'
+                  : 'border-(--white-dark) bg-(--soft-white-light)'
+                  }`}
+              >
+                <div className="flex w-full flex-col items-center gap-3 text-center">
                   <div className='w-12 h-12 bg-(--blue-sky-light) rounded-full flex justify-center items-center'>
                     <MaskIcon src='/icons/cloud-upload.svg' size={32} color='var(--blue-dark-normal)' />
                   </div>
 
                   <div className='flex flex-col gap-2 items-center'>
-                    <p className='text-[16px] font-semibold text-(--gray-dark-active)'>Drag and drop your files here</p>
+                    <p className='text-[16px] font-semibold text-(--gray-dark-active)'>
+                      {isDraggingFiles
+                        ? 'Drop PDF, DOCX, or PPTX files here'
+                        : 'Drag and drop PDF, DOCX, or PPTX files here'}
+                    </p>
                     <p className='text-[14px] font-medium text-(--gray-normal-active)'>or</p>
                     <Button size='small'
                       onClick={() => {
@@ -1154,21 +1319,18 @@ export default function PolicyDocuments({
                         individualFileInputRef.current?.click();
                       }}
                       disabled={uploading}>Browse files</Button>
-                    <p className='text-[14px] font-medium text-(--gray-normal) '>Supported formats: PDF, DOCX, PPTX</p>
+                    <p className='text-[14px] font-medium text-(--gray-normal)'>Supported formats: PDF, DOCX, PPTX</p>
                   </div>
-
-
                 </div>
-
               </div>
             ) : (
               <>
-                < div className=' flex flex-1 w-full justify-center items-center rounded-lg  bg-(--soft-white-light)'>
-                  <div className='flex flex-col justify-center items-center w-[574px] h-[253px]'>
-                    <img src="/images/documents-01.webp" alt="doc" height={'141px'} width={'160px'} />
+                < div className=' flex flex-1 w-full justify-center items-center rounded-lg  bg-(--soft-white-light) px-2'>
+                  <div className='flex flex-col justify-center items-center w-full lg:w-[574px] lg:h-[253px]'>
+                    <img src="/images/documents-01.webp" alt="doc" className='h-[53px] w-[60px] lg:h-[141px] lg:w-[160px]' />
                     <div className='flex flex-col py-4 px-2 text-center gap-1'>
                       <h1 className='text-[20px] text-(--neutral-dark) font-semibold'>No resources available yet</h1>
-                      <p className='text-[16px] text-(--gray-normal-active) font-medium'>Company policies, handbooks, and helpful resources will appear here once they&apos;re added.</p>
+                      <p className='text-[16px] text-(--gray-normal-active) lg:font-medium'>Company policies, handbooks, and helpful resources will appear here once they&apos;re added.</p>
 
                     </div>
                   </div>
@@ -1190,405 +1352,405 @@ export default function PolicyDocuments({
         )
           : (
             <>
-              {
-                !showGridView ? (
-                  <div className="p-4 w-full h-full overflow-x-auto rounded-lg bg-(--soft-white-light)">
-                    <Table<Policy>
-                      columns={policyColumns}
-                      data={sortedPolicies}
-                      rowKey="id"
-                      emptyMessage="No documents found."
-                    />
-                  </div>
+              {!showGridView ? (
+                <div className="p-4 w-full overflow-x-auto rounded-lg bg-(--soft-white-light)">
+                  <Table<Policy>
+                    columns={policyColumns}
+                    data={sortedPolicies}
+                    rowKey="id"
+                    emptyMessage="No documents found."
+                    rowClassName={(p) =>
+                      selectedPolicyIds.includes(p.id)
+                        ? 'bg-[#EBF5FB]'
+                        : ''
+                    }
+                  />
+                </div>
+              ) : (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
+                    gap: 16,
+                    padding: 8,
+                    borderRadius: 12,
+                  }}
+                >
 
-                ) :
-                  (
-                    <div
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
-                        gap: 16,
-                        padding: 8,
-                        borderRadius: 12,
-                      }}
-                    >
+                  {folders.map((folder) => {
+                    const isOpen = openFolderId === folder.id;
+                    return (
 
-                      {!activeFolder && folders.map((folder) => {
-                        const isOpen = openFolderId === folder.id;
-                        return (
+                      <div
+                        key={folder.id}
+                        ref={(el) => {
+                          folderDropdownRefs.current[folder.id] = el;
+                        }}
+                        onClick={() => {
+                          setActiveFolder(folder);
+                          setSearch('');
+                          setOpenFolderId(null);
+                        }}
+                        className=" relative overflow-hidden p-4  h-[284px] rounded-xl bg-(--soft-white-light) group cursor-pointer"
 
-                          <div
-                            key={folder.id}
-                            ref={(el) => {
-                              folderDropdownRefs.current[folder.id] = el;
-                            }}
-                            onClick={() => {
-                              setActiveFolder(folder);
-                              setSearch('');
-                              setOpenFolderId(null);
-                            }}
-                            className=" relative overflow-hidden p-4  h-[284px] rounded-xl bg-(--soft-white-light) group cursor-pointer"
-
-                          >
+                      >
 
 
 
-                            <div className='relative '>
-                              {/* Top 3-dot Menu Icon */}
-                              <div className="absolute right-0  flex justify-end z-50">
-                                <button
-                                  type='button'
+                        <div className='relative '>
+                          {/* Top 3-dot Menu Icon */}
+                          <div className="absolute right-0  flex justify-end z-50">
+                            <button
+                              type='button'
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setOpenFolderId(isOpen ? null : folder.id);
+                              }}
+                            >                                  <MaskIcon src='icons/dots.svg' color='var(--soft-white-dark-active)' size={18} />
+                            </button>
+                          </div>
+
+                          {/* Folder dropdown menu */}
+                          {
+                            openFolderId === folder.id && (
+                              <div className='absolute bg-(--soft-white-light-active) w-[264px] right-0 top-5 flex flex-col p-3 rounded-lg border border-(--white-light-hover) z-50'>
+                                <div
+                                  role="button"
+                                  tabIndex={0}
+                                  className='p-2 rounded-lg flex gap-1 hover:bg-(--blue-dark-light) cursor-pointer'
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    setOpenFolderId(isOpen ? null : folder.id);
+
+                                    setActiveFolder(folder);
+                                    setSearch('');
+                                    setOpenFolderId(null);
                                   }}
-                                >                                  <MaskIcon src='icons/dots.svg' color='var(--soft-white-dark-active)' size={18} />
-                                </button>
-                              </div>
-
-                              {/* Folder dropdown menu */}
-                              {
-                                openFolderId === folder.id && (
-                                  <div className='absolute bg-(--soft-white-light-active) w-[264px] right-0 top-5 flex flex-col p-3 rounded-lg border border-(--white-light-hover) z-50'>
-                                    <div
-                                      role="button"
-                                      tabIndex={0}
-                                      className='p-2 rounded-lg flex gap-1 hover:bg-(--blue-dark-light) cursor-pointer'
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-
-                                        setActiveFolder(folder);
-                                        setSearch('');
-                                        setOpenFolderId(null);
-                                      }}
-                                    >
-                                      <MaskIcon src='/icons/folder-01.svg' size={20} color='var(--gray-dark-hover)' />
-                                      <span className='text-[14px] text-(--gray-dark-hover) font-medium'>
-                                        Open Folder
-                                      </span>
-                                    </div>
-
-                                    <div className='p-2 rounded-lg flex gap-1 hover:bg-(--blue-dark-light)'
-                                      onClick={() => {
-                                        // Handle open folder logic here
-                                        setOpenFolderId(null); // close dropdown on click
-                                      }}
-                                    >
-                                      <MaskIcon src='/icons/download-01.svg' size={20} color='var(--gray-dark-hover)' />
-                                      <span className='text-[14px] text-(--gray-dark-hover) font-medium'>Download all files</span>
-                                    </div>
-
-                                  </div>
-                                )
-                              }
-
-                              {/* Stacked Documents Illustration */}
-                              <div className="relative h-44 flex items-center justify-center my-1 ">
-
-                                <div
-                                  className="absolute z-[1] top-6 left-4"
                                 >
-                                  <img src="/icons/file-bg-02.svg" height={'132px'} width={'113px'} alt="File" />
-                                </div>
-                                <div className='absolute w-[125px]  z-2 flex flex-col p-3 gap-3 -rotate-5 bg-(--soft-white-light-active) top-4 left-15' style={{ boxShadow: '0px 1px 4px 0px #0000001A' }}>
-
-                                  <div className='flex flex-wrap'>
-                                    <h1 className='text-[14px] text-center font-semibold'>{folder.name}</h1>
-                                  </div>
-                                  <img src="/icons/file-bg-01.svg" height={'132px'} width={'113px'} alt="" />
-                                </div>
-                                <div className='absolute p-0   z-1 top-11 left-30' >
-                                  <img src="/icons/file-bg-03.svg" height={'132px'} width={'113px'} alt="" className='' />
+                                  <MaskIcon src='/icons/folder-01.svg' size={20} color='var(--gray-dark-hover)' />
+                                  <span className='text-[14px] text-(--gray-dark-hover) font-medium'>
+                                    Open Folder
+                                  </span>
                                 </div>
 
-
-
-                              </div>
-
-                              {/* Folder Container / Bottom Section */}
-                              <div className="relative  h-[148px] overflow-hidden bottom-18 z-5 flex flex-col gap-2">
-                                <img src="/icons/folder-bg.svg" alt="" height={'148px'} />
-                                <div className="absolute  top-6 left-3 right-3 bottom-2 overflow-hidden flex flex-col gap-2">
-                                  <div className="flex h-17 flex-col gap-1 min-w-0">
-                                    <h3 className="text-[14px] font-semibold text-(--neutral-normal) break-words line-clamp-2 leading-5">
-                                      {folder.name}
-                                    </h3>
-
-                                    <p className="text-[11px] text-(--gray-dark) break-words line-clamp-3 leading-4">
-                                      {folder.description || "No description provided."}
-                                    </p>
-                                  </div>
-
-                                  {/* File Count & Arrow Action Button */}
-                                  <div className="flex  items-center justify-between  w-full">
-                                    <div className="flex items-baseline gap-1.5">
-                                      <span className="text-[32px] font-extrabold text-(--neutral-dark) tracking-tight">
-                                        {
-                                          policies.filter(policy => policy.folder_path === folder.name).length
-                                        }
-                                      </span>
-                                      <span className="text-[12px] font-medium text-(--gray-normal)">Files</span>
-                                    </div>
-                                    <div className='h-7 w-7 bg-(--gray-light-hover) flex justify-center items-center rounded-full'>
-                                      <MaskIcon src='/icons/chevron-right.svg' color='var(--neutral-normal)' size={16} />
-                                    </div>
-                                  </div>
-
-
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        )
-                      })
-                      }
-
-
-
-                      {filteredPolicies.map(p => {
-                        const ack = ackFor(p.id);
-                        const filename = p.title.toLowerCase().endsWith('.pdf')
-                          ? p.title
-                          : `${p.title}.pdf`;
-                        const isSelected = selectedPolicyIds?.includes(p.id);
-
-                        return (
-                          <article
-                            key={p.id}
-                            style={{
-                              position: 'relative',
-                              zIndex: 0,
-                              padding: 12,
-                              background: isSelected ? '#EBF5FB' : 'var(--white-light)',
-                              border: isSelected ? '1px solid #26759F' : '1px solid #E8EAEE',
-                              borderRadius: 14,
-                              transition: 'all 0.2s ease',
-                            }}
-                          >
-                            <div
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 8,
-                                height: 28,
-                                marginBottom: 10,
-                              }}
-                            >
-                              <PdfIcon />
-                              <span
-                                title={filename}
-                                style={{
-                                  flex: 1,
-                                  minWidth: 0,
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap',
-                                  color: 'var(--gray-dark-active)',
-                                  fontSize: 13,
-                                  fontWeight: 500,
-                                }}
-                              >
-                                {filename}
-                              </span>
-
-                              {isSelected ? (
                                 <button
                                   type="button"
-                                  aria-label="Unselect file"
-                                  onClick={() => toggleSelectPolicy(p.id)}
-                                  style={{
-                                    width: 28,
-                                    height: 28,
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    border: 0,
-                                    borderRadius: 6,
-                                    background: 'transparent',
-                                    cursor: 'pointer',
+                                  className='p-2 rounded-lg flex gap-1 hover:bg-(--blue-dark-light) w-full'
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    void downloadFolderFiles(folder);
                                   }}
                                 >
-                                  {/* <img
+                                  <MaskIcon src='/icons/download-01.svg' size={20} color='var(--gray-dark-hover)' />
+                                  <span className='text-[14px] text-(--gray-dark-hover) font-medium'>Download files in folder</span>
+                                </button>
+
+                                {isAdmin && (
+                                  <button
+                                    type="button"
+                                    className='p-2 rounded-lg flex gap-1 hover:bg-(--blue-dark-light) w-full disabled:opacity-50'
+                                    disabled={deletingFolderId === folder.id}
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      void handleDeleteFolder(folder);
+                                    }}
+                                  >
+                                    <MaskIcon src='/icons/trash-2.svg' size={20} color='var(--gray-dark-hover)' />
+                                    <span className='text-[14px] text-(--gray-dark-hover) font-medium'>
+                                      {deletingFolderId === folder.id ? 'Deleting…' : 'Delete Folder'}
+                                    </span>
+                                  </button>
+                                )}
+
+                              </div>
+                            )
+                          }
+
+                          {/* Stacked Documents Illustration */}
+                          <div className="relative h-44 flex items-center justify-center my-1 ">
+
+                            <div
+                              className="absolute z-[1] top-6 left-4"
+                            >
+                              <img src="/icons/file-bg-02.svg" height={'132px'} width={'113px'} alt="File" />
+                            </div>
+                            <div className='absolute w-[125px]  z-2 flex flex-col p-3 gap-3 -rotate-5 bg-(--soft-white-light-active) top-4 left-15' style={{ boxShadow: '0px 1px 4px 0px #0000001A' }}>
+
+                              <div className='flex flex-wrap'>
+                                <h1 className='text-[14px] text-center font-semibold'>{folder.name}</h1>
+                              </div>
+                              <img src="/icons/file-bg-01.svg" height={'132px'} width={'113px'} alt="" />
+                            </div>
+                            <div className='absolute p-0   z-1 top-11 left-30' >
+                              <img src="/icons/file-bg-03.svg" height={'132px'} width={'113px'} alt="" className='' />
+                            </div>
+
+
+
+                          </div>
+
+                          {/* Folder Container / Bottom Section */}
+                          <div className="relative  h-[148px] overflow-hidden bottom-18 z-5 flex flex-col gap-2">
+                            <img src="/icons/folder-bg.svg" alt="" height={'148px'} />
+                            <div className="absolute  top-6 left-3 right-3 bottom-2 overflow-hidden flex flex-col gap-2">
+                              <div className="flex h-17 flex-col gap-1 min-w-0">
+                                <h3 className="text-[14px] font-semibold text-(--neutral-normal) break-words line-clamp-2 leading-5">
+                                  {folder.name}
+                                </h3>
+
+                                <p className="text-[11px] text-(--gray-dark) break-words line-clamp-3 leading-4">
+                                  {folder.description || 'No description provided.'}
+                                </p>
+                              </div>
+
+                              {/* File Count & Arrow Action Button */}
+                              <div className="flex  items-center justify-between  w-full">
+                                <div className="flex items-baseline gap-1.5">
+                                  <span className="text-[32px] font-extrabold text-(--neutral-dark) tracking-tight">
+                                    {folder.fileCount ?? '0'}
+                                  </span>
+                                  <span className="text-[12px] font-medium text-(--gray-normal)">Files</span>
+                                </div>
+                                <div className='h-7 w-7 bg-(--gray-light-hover) flex justify-center items-center rounded-full'>
+                                  <MaskIcon src='/icons/chevron-right.svg' color='var(--neutral-normal)' size={16} />
+                                </div>
+                              </div>
+
+
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })
+                  }
+
+
+
+                  {filteredPolicies.map(p => {
+                    const ack = ackFor(p.id);
+                    const filename = policyFilename(p);
+                    const extension = getFileExtension(p.file_path);
+                    const isSelected = selectedPolicyIds?.includes(p.id);
+
+                    return (
+                      <article
+                        key={p.id}
+                        style={{
+                          position: 'relative',
+                          zIndex: 0,
+                          padding: 12,
+                          background: isSelected ? '#EBF5FB' : 'var(--white-light)',
+                          border: isSelected ? '1px solid #26759F' : '1px solid #E8EAEE',
+                          borderRadius: 14,
+                          transition: 'all 0.2s ease',
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            height: 28,
+                            marginBottom: 10,
+                          }}
+                        >
+                          <DocumentIcon extension={extension} />
+                          <span
+                            title={filename}
+                            style={{
+                              flex: 1,
+                              minWidth: 0,
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                              color: 'var(--gray-dark-active)',
+                              fontSize: 13,
+                              fontWeight: 500,
+                            }}
+                          >
+                            {filename}
+                          </span>
+
+                          {isSelected ? (
+                            <button
+                              type="button"
+                              aria-label="Unselect file"
+                              onClick={() => toggleSelectPolicy(p.id)}
+                              style={{
+                                width: 28,
+                                height: 28,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                border: 0,
+                                borderRadius: 6,
+                                background: 'transparent',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {/* <img
                                   src="/icons/square-check.svg"
                                   alt="Selected"
                                   style={{ width: 20, height: 20 }}
                                 /> */}
-                                  <input type="checkbox" checked />
-                                </button>
-                              ) : (
-                                <div
-                                  ref={activeDropdown === p.id ? dropdownRef : null}
-                                  style={{ position: 'relative', flexShrink: 0 }}
-                                >
-                                  <button
-                                    type="button"
-                                    aria-label={`Actions for ${p.title}`}
-                                    aria-expanded={activeDropdown === p.id}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setActiveDropdown(prev => prev === p.id ? null : p.id);
-                                    }}
-                                    style={{
-                                      width: 28,
-                                      height: 28,
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'center',
-                                      border: 0,
-                                      borderRadius: 6,
-                                      background: 'transparent',
-                                      cursor: 'pointer',
-                                    }}
-                                  >
-                                    <span
-                                      className="inline-block h-6 w-6 bg-(--gray-normal)"
-                                      style={{
-                                        WebkitMaskImage: 'url(/icons/dots-menu.svg)',
-                                        maskImage: 'url(/icons/dots-menu.svg)',
-                                        WebkitMaskRepeat: 'no-repeat',
-                                        maskRepeat: 'no-repeat',
-                                        WebkitMaskPosition: 'center',
-                                        maskPosition: 'center',
-                                        WebkitMaskSize: 'contain',
-                                        maskSize: 'contain',
-                                      }}
-                                    />
-                                  </button>
-
-                                  {activeDropdown === p.id && (
-                                    <div
-                                      className="absolute right-0 top-full mt-1 w-[220px] bg-(--soft-white-light-active) border border-(--white-light-hover) rounded-lg z-[100] p-2 text-left shadow-lg"
-                                      onClick={(e) => e.stopPropagation()}
-                                    >
-                                      {isAdmin && !activeFolder && (
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            toggleSelectPolicy(p.id);
-                                            setActiveDropdown(null);
-                                          }}
-                                          className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
-                                        >
-                                          <img src="/icons/square-check.svg" alt="" className="w-5 h-5" />
-                                          Select
-                                        </button>
-                                      )}
-
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          previewPolicy(p);
-                                          setActiveDropdown(null);
-                                        }}
-                                        className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
-                                      >
-                                        <img src="/icons/eye.svg" alt="" className="w-5 h-5" />
-                                        Preview
-                                      </button>
-
-                                      <button
-                                        type="button"
-                                        onClick={() => downloadPolicy(p)}
-                                        className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
-                                      >
-                                        <img src="/icons/download.svg" alt="" className="w-5 h-5" />
-                                        Download
-                                      </button>
-
-                                      {isAdmin && (
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setActiveDropdown(null);
-                                            handleDelete(p);
-                                          }}
-                                          disabled={deletingId === p.id}
-                                          className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
-                                        >
-                                          <MaskIcon src="/icons/trash-2.svg" size={20} />
-                                          {deletingId === p.id ? 'Deleting…' : 'Delete'}
-                                        </button>
-                                      )}
-                                    </div>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-
+                              <input type="checkbox" checked />
+                            </button>
+                          ) : (
                             <div
-                              style={{
-                                position: 'relative',
-                                height: 218,
-                                overflow: 'hidden',
-                                border: '1px solid #E7EDF3',
-                                borderRadius: 8,
-                                background: 'var(--white-light)',
-                              }}
+                              ref={activeDropdown === p.id ? dropdownRef : null}
+                              style={{ position: 'relative', flexShrink: 0 }}
                             >
                               <button
                                 type="button"
-                                onClick={() => previewPolicy(p)}
-                                disabled={previewLoading}
-                                aria-label={`Preview ${p.title}`}
+                                aria-label={`Actions for ${p.title}`}
+                                aria-expanded={activeDropdown === p.id}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActiveDropdown(prev => prev === p.id ? null : p.id);
+                                }}
                                 style={{
-                                  width: '100%',
-                                  height: '100%',
-                                  padding: 0,
+                                  width: 28,
+                                  height: 28,
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
                                   border: 0,
+                                  borderRadius: 6,
                                   background: 'transparent',
                                   cursor: 'pointer',
                                 }}
                               >
-                                {thumbnailUrls[p.id] ? (
-                                  <PdfThumbnail url={thumbnailUrls[p.id]} />
-                                ) : (<div className='flex justify-center items-center'> <PdfIcon /> </div>)}
+                                <span
+                                  className="inline-block h-6 w-6 bg-(--gray-normal)"
+                                  style={{
+                                    WebkitMaskImage: 'url(/icons/dots-menu.svg)',
+                                    maskImage: 'url(/icons/dots-menu.svg)',
+                                    WebkitMaskRepeat: 'no-repeat',
+                                    maskRepeat: 'no-repeat',
+                                    WebkitMaskPosition: 'center',
+                                    maskPosition: 'center',
+                                    WebkitMaskSize: 'contain',
+                                    maskSize: 'contain',
+                                  }}
+                                />
                               </button>
 
-                              {/* {isAdmin ? (
-                                <button
-                                  type="button"
-                                  onClick={() => togglePin(p)}
-                                  disabled={pinningId === p.id}
-                                  title={p.is_pinned ? 'Unpin' : 'Pin to top'}
-                                  style={{
-                                    position: 'absolute',
-                                    top: 8,
-                                    left: 8,
-                                    width: 26,
-                                    height: 26,
-                                    borderRadius: '50%',
-                                    border: 0,
-                                    background: p.is_pinned ? 'var(--color-primary)' : 'rgba(255,255,255,0.9)',
-                                    cursor: 'pointer',
-                                  }}
+                              {activeDropdown === p.id && (
+                                <div
+                                  className="absolute right-0 top-full mt-1 w-[220px] bg-(--soft-white-light-active) border border-(--white-light-hover) rounded-lg z-[100] p-2 text-left shadow-lg"
+                                  onClick={(e) => e.stopPropagation()}
                                 >
-                                  📌
-                                </button>
-                              ) : p.is_pinned ? (
-                                <span
-                                  title="Pinned"
-                                  style={{
-                                    position: 'absolute',
-                                    top: 8,
-                                    left: 8,
-                                    width: 26,
-                                    height: 26,
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    borderRadius: '50%',
-                                    background: 'var(--color-primary)',
-                                  }}
-                                >
-                                  📌
-                                </span>
-                              ) : null} */}
+                                  {/* {isAdmin && !activeFolder && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            void togglePin(p);
+                                            setActiveDropdown(null);
+                                          }}
+                                          disabled={pinningId === p.id}
+                                          className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light) disabled:opacity-50"
+                                        >
+                                          <span aria-hidden="true">📌</span>
+                                          {pinningId === p.id ? 'Updating…' : p.is_pinned ? 'Unpin' : 'Pin to top'}
+                                        </button>
+                                      )} */}
+
+                                  {isAdmin && !activeFolder && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        toggleSelectPolicy(p.id);
+                                        setActiveDropdown(null);
+                                      }}
+                                      className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
+                                    >
+                                      <img src="/icons/square-check.svg" alt="" className="w-5 h-5" />
+                                      Select
+                                    </button>
+                                  )}
+
+                                  {extension === 'pdf' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        previewPolicy(p);
+                                        setActiveDropdown(null);
+                                      }}
+                                      className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
+                                    >
+                                      <img src="/icons/eye.svg" alt="" className="w-5 h-5" />
+                                      Preview
+                                    </button>
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    onClick={() => downloadPolicy(p)}
+                                    className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
+                                  >
+                                    <img src="/icons/download.svg" alt="" className="w-5 h-5" />
+                                    Download
+                                  </button>
+
+                                  {isAdmin && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setActiveDropdown(null);
+                                        handleDelete(p);
+                                      }}
+                                      disabled={deletingId === p.id}
+                                      className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
+                                    >
+                                      <MaskIcon src="/icons/trash-2.svg" size={20} />
+                                      {deletingId === p.id ? 'Deleting…' : 'Delete'}
+                                    </button>
+                                  )}
+                                </div>
+                              )}
                             </div>
-                          </article>
-                        );
-                      })}
-                    </div>
-                  )
+                          )}
+                        </div>
+
+                        <div
+                          style={{
+                            position: 'relative',
+                            height: 218,
+                            overflow: 'hidden',
+                            border: '1px solid #E7EDF3',
+                            borderRadius: 8,
+                            background: 'var(--white-light)',
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => extension === 'pdf' ? previewPolicy(p) : downloadPolicy(p)}
+                            disabled={extension === 'pdf' && previewLoading}
+                            aria-label={`${extension === 'pdf' ? 'Preview' : 'Download'} ${filename}`}
+                            style={{
+                              width: '100%',
+                              height: '100%',
+                              padding: 0,
+                              border: 0,
+                              background: 'transparent',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {thumbnailUrls[p.id] ? (
+                              <PdfThumbnail url={thumbnailUrls[p.id]} />
+                            ) : (
+                              <div className='flex justify-center items-center'>
+                                <DocumentIcon extension={extension} />
+                              </div>
+                            )}
+                          </button>
+
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )
               }
             </>
 
@@ -1697,20 +1859,17 @@ export default function PolicyDocuments({
                     <label className='text-[16px] font-medium text-(--gray-dark-active)' htmlFor="folder-description">Folder Description</label>
                     <textarea
                       value={folderDescription}
-                      onChange={(e) => setFolderDescription(e.target.value)}
+                      onChange={(event) => setFolderDescription(event.target.value)}
                       id='folder-description'
-                      placeholder='Click to add description'
-                      rows={5}
+                      placeholder='Enter folder description'
+                      rows={4}
                       maxLength={500}
-                      className='py-2 px-4 text-[16px] border
-                    rounded-[5px]   border-(--soft-white-dark-hover) hover:border-(--blue-dark-normal)' required
+                      className='py-2 px-4 text-[16px] border rounded-[5px] border-(--soft-white-dark-hover) hover:border-(--blue-dark-normal)'
                     />
-                    <p className='text-[12px] text-(--gray-dark)'>Maximum 500 characters allowed.
-                      <span>{' '}({folderDescription.length}/500)</span>
+                    <p className='text-[12px] text-(--gray-dark)'>
+                      Stored in the document category field for now ({folderDescription.length}/500).
                     </p>
-
                   </div>
-
                 </div>
               </div>
               <div className='flex justify-end'>
@@ -1841,10 +2000,6 @@ export default function PolicyDocuments({
           </div>
         )
       }
-
-
-
-
     </div >
   );
 }

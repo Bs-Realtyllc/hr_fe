@@ -1,7 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
-import { io, Socket } from "socket.io-client";
 import { api } from "@/lib/api";
-import { getToken } from "@/lib/auth";
+import { connectSocket } from "@/lib/socket";
 import { formatTimeNepal, nepalTodayString } from "@/lib/datetime";
 import LocationLink from "@/components/ui/LocationLink";
 import DiaryModal from "@/components/profile/DiaryModal";
@@ -234,10 +233,8 @@ export default function AttendanceHistory() {
   // pause/resume/clock-in/out shows up here within milliseconds instead of
   // waiting for the poll above.
   useEffect(() => {
-    const token = getToken();
-    if (!token) return;
-    const wsUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:6002/api').replace(/\/api$/, '');
-    const socket: Socket = io(wsUrl, { path: '/ws/inbox', auth: { token }, transports: ['websocket'] });
+    const socket = connectSocket();
+    if (!socket) return;
     socket.on('clock:sync', () => {
       fetchAttendance(true).catch(() => {});
     });

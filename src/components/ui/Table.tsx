@@ -7,6 +7,7 @@ export interface TableColumn<T> {
     headerRender?: () => ReactNode;
     width?: string;
     align?: 'left' | 'center' | 'right';
+    className?: string;
 }
 export interface TableProps<T> {
     columns: TableColumn<T>[];
@@ -42,7 +43,7 @@ export const Table = <T,>({
                             <th
                                 key={String(column.key)}
                                 style={{ width: column.width }}
-                                className={`px-4 py-3 leading-5 text-[14px] text-(--gray-dark-active) font-semibold
+                                className={`px-4 py-3 leading-5 text-[14px] text-(--gray-dark-active) font-semibold ${column.className ?? ''}
                     ${index === 0 ? 'rounded-l-lg' : ''}
                     ${index === columns.length - 1 ? 'rounded-r-lg' : ''}
                 `}
@@ -74,6 +75,7 @@ export const Table = <T,>({
                                         <td
                                             key={String(column.key)}
                                             className={`px-5 py-4 transition-colors 
+                                                ${column.className ?? ''}
                                                 ${rowIndex !== data.length - 1 ? 'border-b border-(--gray-light-hover) group-hover:border-transparent' : ''} 
                                                 group-hover:bg-(--blue-sky-light)
                                                  ${colIndex === 0 ? 'group-hover:rounded-l-lg' : ''}
