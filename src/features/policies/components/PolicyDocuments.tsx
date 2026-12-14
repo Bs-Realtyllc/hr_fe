@@ -12,6 +12,7 @@ import {
   initialMockFolders,
   mockPolicies,
 } from '@/data/mockResources';
+import { Table, TableColumn } from '@/components/ui/Table';
 
 interface Policy {
   id: number;
@@ -145,6 +146,181 @@ export default function PolicyDocuments({
   const folderDropdownRefs = useRef<Record<number | string, HTMLDivElement | null>>({});
   const [activeFolder, setActiveFolder] = useState<PolicyFolder | null>(null);
 
+  const policyColumns: TableColumn<Policy>[] = [
+    {
+      key: 'title',
+      title: 'Name',
+      headerRender: () => (
+        <div className="flex items-center gap-2">
+          Name
+          <button
+            type="button"
+            aria-label="Sort by name"
+            onClick={() => {
+              if (sortField !== 'name') {
+                setSortField('name');
+                setSortDirection('asc');
+              } else {
+                setSortDirection(prev =>
+                  prev === 'asc' ? 'desc' : 'asc'
+                );
+              }
+            }}
+            className="bg-(--gray-normal) rounded-full h-[22px] w-[22px] flex items-center justify-center"
+          >
+            <span
+              className="inline-block h-4 w-4 bg-(--soft-white-light)"
+              style={{
+                WebkitMaskImage: 'url(/icons/arrow-up.svg)',
+                maskImage: 'url(/icons/arrow-up.svg)',
+                maskRepeat: 'no-repeat',
+                maskPosition: 'center',
+                maskSize: 'contain',
+                transform:
+                  sortField === 'name' && sortDirection === 'desc'
+                    ? 'rotate(180deg)'
+                    : 'rotate(0deg)',
+              }}
+            />
+          </button>
+        </div>
+      ),
+      render: (p) => (
+        <div className="flex items-center gap-3">
+          <PdfIcon />
+          <span className="">
+            {p.title.toLowerCase().endsWith('.pdf')
+              ? p.title
+              : `${p.title}.pdf`}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: 'uploaded_by_name',
+      title: 'Owner',
+
+    },
+    {
+      key: 'date_modified',
+      title: 'Date Modified',
+      render: (p) => (
+        <span >
+          {p.date_modified
+            ? fmtDate(p.date_modified)
+            : p.created_at
+              ? fmtDate(p.created_at)
+              : 'N/A'}
+        </span>
+      ),
+    },
+    {
+      key: 'file_size',
+      title: 'File Size',
+    },
+    {
+      key: 'actions',
+      title: '',
+      align: 'center',
+
+      render: (p) => (
+        selectedPolicyIds.includes(p.id) ? (
+          <button
+            type="button"
+            aria-label="Unselect file"
+            onClick={() => toggleSelectPolicy(p.id)}
+            className="rounded-md hover:bg-(--blue-dark-light) transition-colors mx-auto block "
+          >
+            <img
+              src="/icons/square-check.svg"
+              alt="Selected"
+              className="w-5 h-5"
+            />
+          </button>
+        ) : (
+          <div
+            ref={activeDropdown === p.id ? dropdownRef : null}
+            className="relative inline-block"
+          >
+            <button
+              type="button"
+              aria-label={`Actions for ${p.title}`}
+              aria-expanded={activeDropdown === p.id}
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const spaceBelow = window.innerHeight - rect.bottom;
+
+                setDropdownDirection(
+                  spaceBelow < 190 ? 'up' : 'down'
+                );
+
+                setActiveDropdown(prev =>
+                  prev === p.id ? null : p.id
+                );
+              }}
+              className="rounded-md hover:bg-(--blue-dark-light) flex items-center "
+            >
+              <MaskIcon src='/icons/three-dots.svg' size={24} />
+            </button>
+
+            {activeDropdown === p.id && (
+              <div
+                className={`absolute right-0 w-[264px] bg-(--soft-white-light-active) border border-(--white-light-hover) rounded-lg z-[100] p-3 text-left shadow-lg ${dropdownDirection === 'up'
+                  ? 'bottom-full mb-1'
+                  : 'top-full mt-1'
+                  }`}
+              >
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      toggleSelectPolicy(p.id);
+                      setActiveDropdown(null);
+                    }}
+                    className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
+                  >
+                    <img src="/icons/square-check.svg" alt="" className="w-4 h-4" />
+                    Select
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => previewPolicy(p)}
+                  className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
+                >
+                  <img src="/icons/eye.svg" alt="" className="w-4 h-4" />
+                  Preview
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => downloadPolicy(p)}
+                  className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
+                >
+                  <img src="/icons/download.svg" alt="" className="w-4 h-4" />
+                  Download
+                </button>
+
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(p)}
+                    disabled={deletingId === p.id}
+                    className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
+                  >
+                    <MaskIcon src="/icons/trash-2.svg" size={16} />
+                    {deletingId === p.id ? 'Deleting…' : 'Delete'}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )
+      ),
+    },
+  ];
+
   // create folder
   const createFolder = () => {
     if (!folderName.trim()) {
@@ -236,8 +412,7 @@ export default function PolicyDocuments({
   useEffect(() => { if (requiresSignature && !isAdmin) loadMyAcks(); }, [requiresSignature, isAdmin]);
 
   const load = () => {
-    // Keep backend policy records untouched while this screen uses mock data.
-    // api.get<Policy[]>(category ? `/policies?category=${category}` : '/policies').then(setPolicies);
+
     setPolicies(
       mockPolicies.filter(
         policy =>
@@ -314,16 +489,6 @@ export default function PolicyDocuments({
           is_pinned: false,
         };
       });
-
-      // Backend uploads remain available below when policy storage is enabled again.
-      /*
-      const fd = new FormData();
-      fd.append('type', slugify(titleFromFilename(pdfFiles[0].name)));
-      fd.append('title', titleFromFilename(pdfFiles[0].name));
-      if (category) fd.append('category', category);
-      fd.append('file', pdfFiles[0]);
-      await api.postForm('/policies', fd);
-      */
 
       setPolicies(currentPolicies => [...newPolicies, ...currentPolicies]);
     } finally {
@@ -448,18 +613,6 @@ export default function PolicyDocuments({
 
     setPreviewFor(null);
   }
-
-  // function previewSubmission(sub: Submission, policyTitle: string) {
-
-  //   setPreviewFor({
-
-  //     title: `${sub.employee_name} — ${policyTitle}`,
-
-  //     url: `${BACKEND_URL}/uploads/policy-acks/${sub.signed_file_path}`,
-
-  //   });
-
-  // }
 
   async function downloadFile(
     title: string,
@@ -725,7 +878,7 @@ export default function PolicyDocuments({
       )}
 
       {/* search box section */}
-      {(policies.length > 0 || folders.length > 0 || activeFolder) && <div className="w-full  items-center flex gap-3 ">
+      {(policies.length > 0 || folders.length > 0 || activeFolder) && <div className="w-full  items-center flex gap-3">
         <div className='flex w-full gap-3 '>
           <div className="search-bar w-full " >
             <MaskIcon className="search-bar-icon" src='/icons/search.svg' />
@@ -781,6 +934,98 @@ export default function PolicyDocuments({
               </button>
             </div>
           )}
+
+          <div
+            ref={sortMenuRef}
+            className="relative flex justify-center bg-(--soft-white-light) rounded-lg px-3 py-2"
+          >
+            <button
+              type="button"
+              onClick={() => setShowSortMenu(prev => !prev)}
+              aria-label="Open sorting options"
+              aria-expanded={showSortMenu}
+              className={`flex justify-center items-center px-2 py-1 rounded-sm transition-colors hover:bg-(--blue-sky-light-hover)
+     `}
+            >
+              <span
+                className="inline-block h-6 w-6 bg-(--gray-dark-active)"
+                style={{
+                  WebkitMaskImage: 'url(/icons/bar-chart-2.svg)',
+                  maskImage: 'url(/icons/bar-chart-2.svg)',
+                  WebkitMaskRepeat: 'no-repeat',
+                  maskRepeat: 'no-repeat',
+                  WebkitMaskPosition: 'center',
+                  maskPosition: 'center',
+                  WebkitMaskSize: 'contain',
+                  maskSize: 'contain',
+                  transform: 'rotate(90deg)',
+                }}
+              />
+            </button>
+
+            {showSortMenu && (
+              <div className="absolute right-0 top-full mt-2 w-[260px] bg-(--soft-white-light) border border-(--white-light-hover) rounded-lg shadow-lg z-[500] p-3 text-left">
+                <div className="mb-3">
+                  <p className="px-2 py-2 text-[12px] font-medium text-(--soft-white-dark-active)">
+                    Sort By
+                  </p>
+
+                  {sortOptions.map(option => (
+                    <button
+                      key={option.field}
+                      type="button"
+                      onClick={() => setSelectedSortField(option.field)}
+                      className={`w-full flex items-center gap-3 px-3 py-2 rounded-md text-[14px] font-medium text-(--gray-dark-hover)
+                     ${selectedSortField === option.field
+                          ? 'bg-[#E9EFF4]'
+                          : 'hover:bg-[#E9EFF4]'
+                        }`}
+                    >
+                      <span className="w-4 shrink-0 text-(--blue-dark-normal)">
+                        {selectedSortField === option.field ? '✓' : ''}
+                      </span>
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="border-t border-(--white-light-hover) my-2" />
+
+                <div>
+                  <p className="px-2 py-2 text-[12px] font-medium text-(--soft-white-dark-active)">
+                    Sort Direction
+                  </p>
+
+                  {directionOptions[selectedSortField].map(direction => (
+                    <button
+                      key={direction.value}
+                      type="button"
+                      onClick={() => {
+                        setSortField(selectedSortField);
+                        setSortDirection(direction.value);
+                        setShowSortMenu(false);
+                      }}
+                      className={`w-full flex items-center gap-3 px-3 py-2 rounded-md text-[14px] font-medium text-(--gray-dark-hover)
+                     ${sortField === selectedSortField &&
+                          sortDirection === direction.value
+                          ? 'bg-[#E9EFF4]'
+                          : 'hover:bg-[#E9EFF4]'
+                        }`}
+                    >
+                      <span className="w-4 shrink-0 text-(--blue-dark-normal)">
+                        {sortField === selectedSortField &&
+                          sortDirection === direction.value
+                          ? '✓'
+                          : ''}
+                      </span>
+                      {direction.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
 
         </div>
 
@@ -947,348 +1192,13 @@ export default function PolicyDocuments({
             <>
               {
                 !showGridView ? (
-                  <div className=' p-4 w-full h-full overflow-x-auto rounded-lg bg-(--soft-white-light) '>
-
-                    <table className=" w-full min-w-[750px] border-separate border-spacing-y-2">
-                      <thead>
-                        <tr className="bg-(--soft-white-normal)">
-                          <th className="px-4 py-3 rounded-l-lg text-left ">
-                            <div className="flex items-center gap-2 text-(--gray-dark-active) text-[16px] font-medium">
-                              Name
-                              <button
-                                type="button"
-                                aria-label={`Sort by name ${sortDirection === 'asc' ? 'ascending' : 'descending'
-                                  }`}
-                                onClick={() => {
-                                  if (sortField !== 'name') {
-                                    setSortField('name');
-                                    setSortDirection('asc');
-                                  } else {
-                                    setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
-                                  }
-                                }}
-                                className="bg-(--gray-normal) p-1 rounded-full h-[22px] w-[22px] flex items-center justify-center cursor-pointer "
-                              >
-                                <span
-                                  className="inline-block h-4 w-4 bg-(--soft-white-light) transition-transform duration-200"
-                                  style={{
-                                    WebkitMaskImage: 'url(/icons/arrow-up.svg)',
-                                    maskImage: 'url(/icons/arrow-up.svg)',
-                                    WebkitMaskRepeat: 'no-repeat',
-                                    maskRepeat: 'no-repeat',
-                                    WebkitMaskPosition: 'center',
-                                    maskPosition: 'center',
-                                    WebkitMaskSize: 'contain',
-                                    maskSize: 'contain',
-                                    transform:
-                                      sortField !== 'name'
-                                        ? 'rotate(0deg)'
-                                        : sortDirection === 'desc'
-                                          ? 'rotate(180deg)'
-                                          : 'rotate(0deg)',
-                                  }}
-                                />
-                              </button>
-                            </div>
-                          </th>
-
-                          <th className="">
-                            <span className="text-center text-(--gray-dark-active) text-[16px] font-medium">Owner</span>
-
-                          </th>
-
-                          <th >
-                            <span className=" text-center text-(--gray-dark-active) text-[16px] font-medium"> Date Modified</span>
-
-                          </th>
-
-                          <th >
-                            <span className=" text-center text-(--gray-dark-active) text-[16px] font-medium">File Size</span>
-
-                          </th>
-
-
-                          <th className='flex justify-center' >
-                            <div ref={sortMenuRef} className="  rounded-r-lg w-14 text-center items-center px-4 relative inline-block">
-                              <button
-                                type="button"
-                                onClick={() => setShowSortMenu(prev => !prev)}
-                                aria-label="Open sorting options"
-                                aria-expanded={showSortMenu}
-                                className="p-2 rounded-md hover:bg-(--blue-dark-light-hover)"
-                              >
-                                <span
-                                  className="inline-block h-4 w-4 bg-(--gray-dark-active) transition-transform duration-200"
-                                  style={{
-                                    WebkitMaskImage: 'url(/icons/bar-chart-2.svg)',
-                                    maskImage: 'url(/icons/bar-chart-2.svg)',
-                                    WebkitMaskRepeat: 'no-repeat',
-                                    maskRepeat: 'no-repeat',
-                                    WebkitMaskPosition: 'center',
-                                    maskPosition: 'center',
-                                    WebkitMaskSize: 'contain',
-                                    maskSize: 'contain',
-                                    transform: 'rotate(90deg)',
-                                  }}
-                                />
-                              </button>
-
-
-                              {showSortMenu && (
-                                <div className="absolute right-0 top-full mt-2 w-[260px] bg-(--soft-white-light) border border-(--white-light-hover) rounded-lg shadow-lg z-500 p-3 text-left ">
-
-                                  {/* Sort By */}
-                                  <div className="mb-3">
-                                    <p className="px-2 py-2 text-[12px] font-medium text-(--soft-white-dark-active) ">
-                                      Sort By
-                                    </p>
-
-                                    {sortOptions.map(option => (
-                                      <button
-                                        key={option.field}
-                                        type="button"
-                                        onClick={() => {
-                                          setSelectedSortField(option.field);
-                                        }}
-                                        className={`w-full flex items-center gap-3 px-3 py-2 rounded-md text-[14px] font-medium text-(--gray-dark-hover) ${selectedSortField === option.field
-                                          ? 'bg-[#E9EFF4]  font-medium'
-                                          : 'hover:bg-[#E9EFF4]'
-                                          }`}
-                                      >
-
-
-                                        <span className="w-4 shrink-0 text-(--blue-dark-normal)">
-                                          {selectedSortField === option.field ? '✓' : ''}
-                                        </span>
-
-                                        {option.label}
-                                      </button>
-                                    ))}
-                                  </div>
-
-                                  <div className="border-t border-(--white-light-hover) my-2" />
-
-                                  {/* Sort Direction */}
-                                  <div>
-                                    <p className="px-2 py-2 text-[12px] font-medium text-(--soft-white-dark-active) ">
-                                      Sort Direction
-                                    </p>
-
-                                    {directionOptions[selectedSortField].map(direction => (
-                                      <button
-                                        key={direction.value}
-                                        type="button"
-                                        onClick={() => {
-                                          setSortField(selectedSortField);
-                                          setSortDirection(direction.value);
-                                          setShowSortMenu(false);
-                                        }}
-                                        className={`w-full flex items-center gap-3 px-3 py-2 rounded-md text-[14px] font-medium text-[--gray-dark-hover] ${sortField === selectedSortField &&
-                                          sortDirection === direction.value
-                                          ? 'bg-[#E9EFF4]  font-medium'
-                                          : ' hover:bg-[#E9EFF4]'
-                                          }`}
-                                      >
-
-
-                                        <span className="w-4 shrink-0 text-(--blue-dark-normal)">
-                                          {sortField === selectedSortField &&
-                                            sortDirection === direction.value
-                                            ? '✓'
-                                            : ''}
-                                        </span>
-
-                                        {direction.label}
-                                      </button>
-                                    ))}
-                                  </div>
-
-                                </div>
-                              )}
-
-                            </div>
-                          </th>
-
-                        </tr>
-                      </thead>
-                      <tbody aria-hidden="true" className="h-2 block"></tbody>
-                      <tbody >
-                        {filteredPolicies.length > 0 ? (
-                          sortedPolicies.map((p) => (
-                            <tr
-                              key={p.id}
-                              className={`group transition-colors ${selectedPolicyIds.includes(p.id)
-                                ? 'bg-[#EBF5FB]'
-                                : 'hover:bg-(--blue-sky-light)'
-                                }`}
-                            >
-                              {/* Name */}
-                              <td className="px-4 border-b border-(--gray-light-hover)">
-                                <div className="flex items-center gap-3">
-                                  <PdfIcon />
-
-                                  <span className="text-[14px] font-medium text-(--gray-darker)">
-                                    {p.title.toLowerCase().endsWith('.pdf')
-                                      ? p.title
-                                      : `${p.title}.pdf`
-                                    }
-                                  </span>
-                                </div>
-                              </td>
-
-                              {/* Owner */}
-                              <td className=" border-b border-(--gray-light-hover)">
-                                <span className="text-[14px] text-(--gray-normal) ">
-                                  {p.uploaded_by_name || 'Admin'}
-                                </span>
-                              </td>
-
-                              {/* Date Modified */}
-                              <td className=" border-b border-(--gray-light-hover)">
-                                <span className="text-[14px] text-(--gray-normal)">
-                                  {p.date_modified
-                                    ? fmtDate(p.date_modified)
-                                    : p.created_at
-                                      ? fmtDate(p.created_at)
-                                      : 'N/A'}
-                                </span>
-                              </td>
-
-                              {/* File Size */}
-                              <td className="px-4 border-b border-(--gray-light-hover)">
-                                <span className="text-[14px] text-(--gray-normal)">
-                                  {p.file_size || 'N/A'}
-                                </span>
-                              </td>
-
-                              {/* Actions */}
-                              <td className="px-4 border-b border-(--gray-light-hover) hover:rounded-r-lg text-center ">
-                                {selectedPolicyIds.includes(p.id) ? (
-                                  <button
-                                    type="button"
-                                    aria-label="Unselect file"
-                                    onClick={() => toggleSelectPolicy(p.id)}
-                                    className="p-1 rounded-md hover:bg-(--blue-dark-light) transition-colors cursor-pointer mx-auto block"
-                                  >
-                                    <img
-                                      src="/icons/square-check.svg"
-                                      alt="Selected"
-                                      className="w-5 h-5 mx-auto"
-                                    />
-                                  </button>
-                                ) : (
-                                  <div
-                                    ref={activeDropdown === p.id ? dropdownRef : null}
-                                    className="relative inline-block"
-                                  >
-                                    {/* Three dots button */}
-                                    <button
-                                      type="button"
-                                      aria-label={`Actions for ${p.title}`}
-                                      aria-expanded={activeDropdown === p.id}
-                                      onClick={(e) => {
-                                        const rect = e.currentTarget.getBoundingClientRect();
-
-                                        const spaceBelow = window.innerHeight - rect.bottom;
-                                        const dropdownHeight = 190;
-
-                                        setDropdownDirection(
-                                          spaceBelow < dropdownHeight ? 'up' : 'down'
-                                        );
-
-                                        setActiveDropdown(prev => prev === p.id ? null : p.id);
-                                      }}
-                                      className="p-1 rounded-md hover:bg-(--blue-dark-light) transition-colors"
-                                    >
-                                      <span
-                                        className="inline-block h-6 w-6 bg-(--gray-normal)"
-                                        style={{
-                                          WebkitMaskImage: 'url(/icons/dots-menu.svg)',
-                                          maskImage: 'url(/icons/dots-menu.svg)',
-                                          WebkitMaskRepeat: 'no-repeat',
-                                          maskRepeat: 'no-repeat',
-                                          WebkitMaskPosition: 'center',
-                                          maskPosition: 'center',
-                                          WebkitMaskSize: 'contain',
-                                          maskSize: 'contain',
-                                        }}
-                                      />
-                                    </button>
-
-                                    {/* Dropdown menu */}
-                                    {activeDropdown === p.id && (
-                                      <div className={`absolute right-0 w-[264px] bg-(--soft-white-light-active) border border-(--white-light-hover) rounded-lg z-[100] p-3 text-left shadow-lg ${dropdownDirection === 'up'
-                                        ? 'bottom-full mb-1'
-                                        : 'top-full mt-1'
-                                        }`}>
-                                        {isAdmin && (
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              toggleSelectPolicy(p.id);
-                                              setActiveDropdown(null);
-                                            }}
-                                            className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
-                                          >
-                                            <img src="/icons/square-check.svg" alt="" className="w-4 h-4" />
-                                            Select
-                                          </button>
-                                        )}
-
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            previewPolicy(p);
-                                            setActiveDropdown(null);
-                                          }}
-                                          className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light) transition-colors"
-                                        >
-                                          <img src="/icons/eye.svg" alt="" className="w-4 h-4" />
-                                          Preview
-                                        </button>
-
-                                        <button
-                                          type="button"
-                                          onClick={() => downloadPolicy(p)}
-                                          className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light) transition-colors"
-                                        >
-                                          <img src="/icons/download.svg" alt="" className="w-4 h-4" />
-                                          Download
-                                        </button>
-
-                                        {isAdmin && (
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              setActiveDropdown(null);
-                                              handleDelete(p);
-                                            }}
-                                            disabled={deletingId === p.id}
-                                            className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
-                                          >
-                                            <MaskIcon src="/icons/trash-2.svg" size={16} />
-                                            {deletingId === p.id ? 'Deleting…' : 'Delete'}
-                                          </button>
-                                        )}
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
-                              </td>
-                            </tr>
-                          ))
-                        ) : (
-                          <tr>
-                            <td
-                              colSpan={5}
-                              className="px-4 py-10 text-center text-sm text-(--gray-normal)"
-                            >
-                              No documents found.
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
+                  <div className="p-4 w-full h-full overflow-x-auto rounded-lg bg-(--soft-white-light)">
+                    <Table<Policy>
+                      columns={policyColumns}
+                      data={sortedPolicies}
+                      rowKey="id"
+                      emptyMessage="No documents found."
+                    />
                   </div>
 
                 ) :

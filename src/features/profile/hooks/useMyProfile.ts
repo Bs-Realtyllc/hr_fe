@@ -6,6 +6,7 @@ import type { Profile } from '@/types';
 import { profileService } from '../api/profileService';
 import { PERSONAL_FIELDS, freshAvatarUrl } from '../utils';
 import type { Flash } from './useFlash';
+import { showToast } from '@/lib/toast';
 
 export function useMyProfile(flash: Flash, clearFlash: () => void) {
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -19,9 +20,9 @@ export function useMyProfile(flash: Flash, clearFlash: () => void) {
     phone: '',
     role: '',
   });
-  const [isNameEdit, setIsNameEdit] = useState(false)
-  const [isEmailEdit, setIsEmailEdit] = useState(false)
-  const [isPhoneEdit, setIsPhoneEdit] = useState(false)
+  const [isNameEdit, setIsNameEdit] = useState(false);
+  const [isEmailEdit, setIsEmailEdit] = useState(false);
+  const [isPhoneEdit, setIsPhoneEdit] = useState(false);
 
   // Profile photo upload (ID documents are handled by EmployeeDocuments)
   const photoRef = useRef<HTMLInputElement>(null);
@@ -45,7 +46,9 @@ export function useMyProfile(flash: Flash, clearFlash: () => void) {
       setPhotoPreview(freshAvatarUrl(p.profile_picture));
     } catch (err) {
       // 401s are still handled by api.ts; anything else is shown with a retry button.
-      setLoadError(err instanceof Error && err.message ? err.message : 'Unable to load your profile.');
+      setLoadError(
+        err instanceof Error && err.message ? err.message : 'Unable to load your profile.',
+      );
     }
   };
 
@@ -60,15 +63,15 @@ export function useMyProfile(flash: Flash, clearFlash: () => void) {
 
     // Validate first, before anything is sent to the backend.
     if (!name) {
-      flash('Full name is required.', 'err');
+      showToast('error', 'Full name is required.');
       return;
     }
     if (!email) {
-      flash('Email is required.', 'err');
+      showToast('error', 'Email is required.');
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      flash('Enter a valid email address.', 'err');
+      showToast('error', 'Email is invalid required.');
       return;
     }
     // Phone is optional, but if filled it must look like a phone number.
@@ -76,15 +79,15 @@ export function useMyProfile(flash: Flash, clearFlash: () => void) {
     const phoneRegex = /^\d{3}[-\s]?\d{3}[-\s]?\d{4}$/;
 
     if (phone && !phoneRegex.test(phone)) {
-      flash('Enter a valid 10-digit phone number.', 'err');
+      showToast('error', 'Enter a valid 10-digit phone number.');
       return;
     }
 
     const hasChanges = PERSONAL_FIELDS.some(
-      (key) => form[key].trim() !== (profile[key] ?? '').trim()
+      (key) => form[key].trim() !== (profile[key] ?? '').trim(),
     );
     if (!hasChanges) {
-      flash('No changes to save.');
+      // flash('No changes to save.');
       return;
     }
 
@@ -101,10 +104,10 @@ export function useMyProfile(flash: Flash, clearFlash: () => void) {
       setIsNameEdit(false);
       setIsEmailEdit(false);
       setIsPhoneEdit(false);
-      flash('Profile updated successfully.');
+      showToast('success', 'Profile updated successfully');
     } catch (err) {
       console.error('Profile update failed:', err);
-      flash(err instanceof Error && err.message ? err.message : 'Failed to update profile.', 'err');
+      showToast('error', 'Failed to update profile');
     } finally {
       setSaving(false);
     }
@@ -115,42 +118,43 @@ export function useMyProfile(flash: Flash, clearFlash: () => void) {
   async function refreshPhoto() {
     try {
       const p = await profileService.refreshProfile();
-      setProfile(prev => (prev ? { ...prev, profile_picture: p.profile_picture } : p));
+      setProfile((prev) => (prev ? { ...prev, profile_picture: p.profile_picture } : p));
       setPhotoPreview(freshAvatarUrl(p.profile_picture));
-    } catch { /* keep current preview */ }
+    } catch {
+      /* keep current preview */
+    }
   }
 
   async function uploadPhoto(file: File) {
     const fd = new FormData();
     fd.append('photo', file);
-    setUploading(u => ({ ...u, photo: true }));
+    setUploading((u) => ({ ...u, photo: true }));
     try {
       await api.postForm('/profile/photo', fd);
-      flash('Profile photo updated.');
+      showToast('success', 'Profile photo updated');
       await refreshPhoto();
     } catch (err) {
-      flash(errorMessage(err, 'Upload failed. Max 5 MB, images only.'), 'err');
-      // Put the old photo back, since the new one wasn't saved.
+      showToast('error', errorMessage(err, 'Upload failed. Max 5 MB, images only.'));
       setPhotoPreview(freshAvatarUrl(profile?.profile_picture ?? null));
     } finally {
-      setUploading(u => ({ ...u, photo: false }));
+      setUploading((u) => ({ ...u, photo: false }));
     }
   }
 
   // Removes the saved photo on the backend (adjust the path if yours differs).
   async function deletePhoto() {
     if (!profile?.profile_picture || uploading.photo) return;
-    setUploading(u => ({ ...u, photo: true }));
+    setUploading((u) => ({ ...u, photo: true }));
     try {
       await api.delete('/profile/photo');
-      setProfile(prev => (prev ? { ...prev, profile_picture: '' } : prev));
+      setProfile((prev) => (prev ? { ...prev, profile_picture: '' } : prev));
       await profileService.invalidateProfile();
       setPhotoPreview(null);
-      flash('Profile photo removed.');
+      showToast('success', 'Profile photo removed.');
     } catch (err) {
-      flash(err instanceof Error && err.message ? err.message : 'Unable to remove photo.', 'err');
+      showToast('error', 'Unable Profile photo removed.');
     } finally {
-      setUploading(u => ({ ...u, photo: false }));
+      setUploading((u) => ({ ...u, photo: false }));
     }
   }
 
@@ -163,11 +167,11 @@ export function useMyProfile(flash: Flash, clearFlash: () => void) {
 
       // Validate before uploading.
       if (!file.type.startsWith('image/')) {
-        flash('Please choose an image file.', 'err');
+        showToast('error', 'Please choose an image file.');
         return;
       }
       if (file.size > 5 * 1024 * 1024) {
-        flash('Image must be 5 MB or smaller.', 'err');
+        showToast('error', 'Image must be 5 MB or smaller.');
         return;
       }
 
@@ -182,9 +186,8 @@ export function useMyProfile(flash: Flash, clearFlash: () => void) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const isDirty = !!profile && PERSONAL_FIELDS.some(
-    (key) => form[key].trim() !== (profile[key] ?? '').trim()
-  );
+  const isDirty =
+    !!profile && PERSONAL_FIELDS.some((key) => form[key].trim() !== (profile[key] ?? '').trim());
 
   return {
     profile,

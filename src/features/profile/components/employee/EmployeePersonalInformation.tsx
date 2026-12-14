@@ -116,7 +116,7 @@ const EmployeePersonalInformation = () => {
         discord_username: personalInfo.discord_username,
       });
       setIsEditingPersonal(false);
-      showToast("success", "Personal information updated successfully");
+      showToast("success", "Saved Successfully", { description: "Personal information updated successfully" });
     } catch (err: any) {
       showToast("error", err.message || "Failed to update information");
 
@@ -134,7 +134,7 @@ const EmployeePersonalInformation = () => {
         permanent_address: contactInfo.permanentAddress,
       });
       setIsEditingContact(false);
-      showToast("success", "Contact information updated successfully");
+      showToast("success", "Saved Successfully", { description: "Contact information updated successfully" });
     } catch (err: any) {
       showToast("error", err.message || "Failed to update information");
     }
@@ -151,7 +151,7 @@ const EmployeePersonalInformation = () => {
         emergency_contact_address: emergencyInfo.address,
       });
       setIsEditingEmergency(false);
-      showToast("success", "Emergency contact updated successfully");
+      showToast("success", "Saved Successfully", { description: "Emergency Contact updated successfully" });
     } catch (err: any) {
       showToast("error", err.message || "Failed to update information");
     }

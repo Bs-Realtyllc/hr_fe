@@ -23,6 +23,7 @@ import type {
     ClockChartEntry,
 } from '@/features/attendance/api/attendanceService';
 import { formatHours } from '@/features/attendance/utils';
+import Button from '@/components/ui/Button/Button';
 
 interface AdminAttendanceStats {
     total_active: number;
@@ -107,10 +108,18 @@ export default function AttendanceDashboard() {
     const [chartData, setChartData] = useState<ClockChartEntry[]>([]);
     const [adminStats, setAdminStats] = useState<AdminAttendanceStats | null>(null);
     const dateRangeRef = useRef<HTMLDivElement>(null);
+    const [appliedStartDate, setAppliedStartDate] = useState('');
+    const [appliedEndDate, setAppliedEndDate] = useState('');
+    const [showCustomRange, setShowCustomRange] = useState(false);
 
     const dateRange = useMemo(
-        () => getDateRange(period, startDate, endDate),
-        [period, startDate, endDate],
+        () =>
+            getDateRange(
+                period,
+                appliedStartDate,
+                appliedEndDate
+            ),
+        [period, appliedStartDate, appliedEndDate]
     );
 
     useEffect(() => {
@@ -302,14 +311,38 @@ export default function AttendanceDashboard() {
         ? parse(endDate, DATE_FORMAT, new Date())
         : selectedStartDate;
 
+    const handleApplyDateRange = () => {
+        if (!startDate || !endDate) return;
+
+        const start = parse(startDate, DATE_FORMAT, new Date());
+        const end = parse(endDate, DATE_FORMAT, new Date());
+
+        if (!isValid(start) || !isValid(end) || start > end) {
+            return;
+        }
+
+        setAppliedStartDate(startDate);
+        setAppliedEndDate(endDate);
+
+        setActiveCalendar(null);
+        setShowCustomRange(false);
+    };
+
     return (
         <div className="space-y-6">
 
             {/* Date Filters */}
-            <div className=''>
+            <div className='relative'>
                 <Tabs
                     activeTab={period}
-                    onChange={(newTab) => setPeriod(newTab as Period)}
+                    onChange={(newTab) => {
+                        const selectedTab = newTab as Period;
+
+                        setPeriod(selectedTab);
+                        setActiveCalendar(null);
+
+                        setShowCustomRange(selectedTab === 'custom');
+                    }}
                     tabs={[
                         { label: "Last 7 Days", value: "last7days", },
                         { label: "This Month", value: "thismonth", },
@@ -320,75 +353,83 @@ export default function AttendanceDashboard() {
                 />
 
                 {/* Custom Date Range */}
-                {period === 'custom' && (
+                {period === 'custom' && showCustomRange && (
                     <div
                         ref={dateRangeRef}
-                        className=" top-full mt-5 ml-40 z-40 flex gap-4 w-[388px] rounded-lg p-6 bg-(--soft-white-light)">
-                        {/* Start Date */}
-                        <div className="flex flex-col gap-2 ">
-                            <label className='text-[14px] font-medium text-(--gray-normal-hover)'>Start Date</label>
+                        className=" absolute top-full mt-5 lg:ml-40 z-100 rounded-lg p-6 bg-(--soft-white-light) space-y-4 shadow-sm">
+                        <div className='flex gap-4'>
+                            {/* Start Date */}
+                            <div className="flex flex-col gap-2 ">
+                                <label className='text-[14px] font-medium text-(--gray-normal-hover)'>Start Date</label>
 
-                            <div className="relative">
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        setActiveCalendar(
-                                            activeCalendar === 'start' ? null : 'start'
-                                        )
-                                    }
-                                    className="flex items-center gap-3 rounded-[5px] border border-[#999999] px-4 py-3"
-                                >
-                                    <span>
-                                        {startDate || 'dd/mm/yyyy'}
-                                    </span>
-                                    <MaskIcon src="/icons/calendar.svg" size={20} />
-                                </button>
+                                <div className="relative">
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            setActiveCalendar(
+                                                activeCalendar === 'start' ? null : 'start'
+                                            )
+                                        }
+                                        className="flex items-center gap-3 rounded-[5px] border border-[#999999] px-4 py-3"
+                                    >
+                                        <span>
+                                            {startDate || 'dd/mm/yyyy'}
+                                        </span>
+                                        <MaskIcon src="/icons/calendar.svg" size={20} />
+                                    </button>
 
-                                {activeCalendar === 'start' && (
-                                    <div className="absolute right-0 top-full z-50">
-                                        <MonthCalendar
-                                            currentDate={startCalendarDate}
-                                            selectedDate={selectedStartDate}
-                                            onDateChange={handleStartDateChange}
-                                        />
-                                    </div>
-                                )}
+                                    {activeCalendar === 'start' && (
+                                        <div className="absolute right-0 top-full z-50">
+                                            <MonthCalendar
+                                                currentDate={startCalendarDate}
+                                                selectedDate={selectedStartDate}
+                                                onDateChange={handleStartDateChange}
+                                            />
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* End Date */}
+                            <div className="flex flex-col gap-2">
+                                <label className='text-[14px] font-medium text-(--gray-normal-hover)'>End Date</label>
+
+                                <div className="relative">
+                                    <button
+                                        type="button"
+                                        // disabled={!startDate}
+                                        onClick={() =>
+                                            setActiveCalendar(
+                                                activeCalendar === 'end' ? null : 'end'
+                                            )
+                                        }
+                                        className="flex items-center gap-3 rounded-[5px] border border-[#999999] px-4 py-3 "
+                                    >
+                                        <span>
+                                            {endDate || 'dd/mm/yyyy'}
+                                        </span>
+                                        <MaskIcon src="/icons/calendar.svg" size={20} />
+                                    </button>
+
+                                    {activeCalendar === 'end' && (
+                                        <div className="absolute right-0 top-full z-50">
+                                            <MonthCalendar
+                                                currentDate={endCalendarDate}
+                                                selectedDate={selectedEndDate}
+                                                minDate={selectedStartDate}
+                                                onDateChange={handleEndDateChange}
+                                            />
+                                        </div>
+                                    )}
+                                </div>
                             </div>
                         </div>
-
-                        {/* End Date */}
-                        <div className="flex flex-col gap-2">
-                            <label className='text-[14px] font-medium text-(--gray-normal-hover)'>End Date</label>
-
-                            <div className="relative">
-                                <button
-                                    type="button"
-                                    // disabled={!startDate}
-                                    onClick={() =>
-                                        setActiveCalendar(
-                                            activeCalendar === 'end' ? null : 'end'
-                                        )
-                                    }
-                                    className="flex items-center gap-3 rounded-[5px] border border-[#999999] px-4 py-3 "
-                                >
-                                    <span>
-                                        {endDate || 'dd/mm/yyyy'}
-                                    </span>
-                                    <MaskIcon src="/icons/calendar.svg" size={20} />
-                                </button>
-
-                                {activeCalendar === 'end' && (
-                                    <div className="absolute right-0 top-full z-50">
-                                        <MonthCalendar
-                                            currentDate={endCalendarDate}
-                                            selectedDate={selectedEndDate}
-                                            minDate={selectedStartDate}
-                                            onDateChange={handleEndDateChange}
-                                        />
-                                    </div>
-                                )}
-                            </div>
+                        <div className='w-full'>
+                            <Button variant='primary' size='xs' className='w-30!'
+                                onClick={handleApplyDateRange}
+                            >Apply</Button>
                         </div>
+
                     </div >
                 )
                 }

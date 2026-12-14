@@ -18,7 +18,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <ToastContainer
           position="bottom-right"
-          autoClose={5000}
+          autoClose={3000}
           limit={6}
           hideProgressBar
           newestOnTop
@@ -26,8 +26,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           closeOnClick={false}
           rtl={false}
           pauseOnFocusLoss={false}
-          draggable
+          draggable={false}
+          pauseOnHover
           theme="light"
+          closeButton={false}
+          toastClassName="!bg-transparent !shadow-none !p-0 !min-h-0 !border-0"
         />
         {/* Providers only. The signed-in shell (sidebar, clock, auth guard)
             lives in app/(app)/layout.tsx; (auth) and (public) pages render bare. */}

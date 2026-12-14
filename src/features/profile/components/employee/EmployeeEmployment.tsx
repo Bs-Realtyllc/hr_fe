@@ -125,7 +125,7 @@ const EmployeeEmployment = () => {
       } as any);
 
       setIsEditingEmployment(false);
-      showToast("success", "Employment details updated successfully");
+      showToast("success", "Saved Successfully", { description: "Employment details updated successfully" });
     } catch (err: any) {
       showToast("error", err.message || "Failed to update employment details");
     }
@@ -140,8 +140,7 @@ const EmployeeEmployment = () => {
       } as any);
 
       setIsEditingOrg(false);
-      showToast("success", "Organization details updated successfully");
-
+      showToast("success", "Saved Successfully", { description: "Organization details updated successfully" });
     } catch (err: any) {
       showToast("error", err.message || "Failed to update organization details");
     }

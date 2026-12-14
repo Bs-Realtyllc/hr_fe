@@ -34,7 +34,7 @@ import EmployeePersonalInformation from './employee/EmployeePersonalInformation'
 import EmployeeEmployment from './employee/EmployeeEmployment';
 import EmployeeBank from './employee/EmployeeBank';
 import EmployeeDocuments from './employee/EmployeeDocuments';
-
+import { showToast } from '@/lib/toast';
 
 export default function ProfilePage() {
   const [tab, setTab] = useState<Tab>('personal');

@@ -17,3 +17,12 @@
 @import './layout/index.css';
 @import './components/index.css';
 @import './utilities/index.css';
+
+@keyframes toast-progress {
+  from {
+    width: 100%;
+  }
+  to {
+    width: 0%;
+  }
+}

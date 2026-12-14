@@ -67,7 +67,7 @@ const EmployeeBank = () => {
             } as any);
 
             setIsEditingBank(false);
-            showToast("success", "Bank details updated successfully");
+            showToast("success", "Saved Successfully", { description: "Bank details updated successfully" });
 
         } catch (err: any) {
             showToast("error", err.message || "Failed to update bank details");
@@ -189,12 +189,12 @@ const EmployeeBank = () => {
 
                     {/* Bank Name */}
                     <div className="flex border-b border-(--neutral-light) justify-between py-3 gap-[6px] sm:items-center sm:gap-[16px] max-sm:flex-col">
-                        <label htmlFor="branch" className="text-[14px] font-medium text-(--gray-darker)">
+                        <label htmlFor="bank-name" className="text-[14px] font-medium text-(--gray-darker)">
                             Bank Name
                         </label>
                         <div className="max-sm:w-full">
                             <input className="outline-none w-90 max-sm:w-full ring-0 focus:border-0 focus:outline-none focus:ring-0 active:border-0 hover:border-0 text-end text-[14px] font-medium text-(--white-darker) mr-0"
-                                id="bank"
+                                id="bank-name"
                                 type="text"
                                 value={bankInfo.bankName}
                                 onChange={(e) => setBankInfo({ ...bankInfo, bankName: e.target.value })}

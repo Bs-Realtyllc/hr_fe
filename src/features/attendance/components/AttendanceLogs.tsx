@@ -1,4 +1,3 @@
-
 'use client';
 import { format, parse } from 'date-fns';
 import {
@@ -11,16 +10,88 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { formatHours } from '../utils';
+import { Table, TableColumn } from '@/components/ui/Table';
 
-const columns = [
-    'Date',
-    'Clock In',
-    'Clock Out',
-    'Break',
-    'Active Hours',
-    'Overtime',
-    'Total Hours',
-    'Status',
+type AttendanceLog = ReturnType<typeof getFilteredAttendance>[number];
+
+const attendanceColumns: TableColumn<AttendanceLog>[] = [
+    {
+        key: 'date',
+        title: 'Date',
+        render: (row) => {
+            const date = parse(row.date, 'dd/MM/yyyy', new Date());
+            return format(date, 'EEE, MMM dd, yyyy');
+        },
+    },
+    {
+        key: 'clockIn',
+        title: 'Clock In',
+    },
+    {
+        key: 'clockOut',
+        title: 'Clock Out',
+    },
+    {
+        key: 'breakHours',
+        title: 'Break',
+        render: (row) =>
+            row.status === 'Active'
+                ? `${formatHours(row.breakHours)} hr (${row.breakCount} breaks)`
+                : '-',
+    },
+    {
+        key: 'activeHours',
+        title: 'Active Hours',
+        render: (row) =>
+            row.status === 'Active'
+                ? `${formatHours(row.activeHours)} hrs`
+                : '-',
+    },
+    {
+        key: 'overtimeHours',
+        title: 'Overtime',
+        render: (row) =>
+            row.status === 'Active'
+                ? `${formatHours(row.overtimeHours)} hr`
+                : '-',
+    },
+    {
+        key: 'totalHours',
+        title: 'Total Hours',
+        render: (row) =>
+            row.status === 'Active'
+                ? `${formatHours(row.activeHours + row.breakHours)} hrs`
+                : '-',
+    },
+    {
+        key: 'status',
+        title: 'Status',
+        align: 'center',
+        render: (row) => (
+            <div
+                className={`mx-auto flex w-fit items-center justify-center gap-1 rounded-full px-3 py-1 ${row.status === 'Active'
+                    ? 'bg-(--success-light-hover)'
+                    : 'bg-(--gray-light-hover)'
+                    }`}
+            >
+                <span
+                    className={`h-1.5 w-1.5 rounded-full ${row.status === 'Active'
+                        ? 'bg-(--success-normal)'
+                        : 'bg-(--gray-normal)'
+                        }`}
+                />
+
+                <span
+                    className={`text-[12px] font-medium leading-4 ${row.status === 'Active'
+                        ? 'text-(--success-normal)'
+                        : 'text-(--gray-normal)'
+                        }`}
+                >
+                    {row.status}
+                </span>
+            </div>
+        ),
+    },
 ];
 
 interface Department {
@@ -107,7 +178,7 @@ export default function AttendanceLogs({
                 }
             </div>
 
-            <div className="overflow-x-auto ">
+            {/* <div className="overflow-x-auto ">
                 <table className="w-full border-separate border-spacing-y-2 ">
 
                     <thead>
@@ -208,7 +279,15 @@ export default function AttendanceLogs({
                         )}
                     </tbody>
                 </table>
-            </div>
+            </div> */}
+
+            {/* Table component */}
+            <Table
+                columns={attendanceColumns}
+                data={logs}
+                rowKey='date'
+                emptyMessage="No attendance records found."
+            />
         </div >
     );
 }

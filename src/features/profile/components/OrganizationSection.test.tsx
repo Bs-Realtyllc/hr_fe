@@ -1,3 +1,4 @@
+
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import OrganizationSection from './OrganizationSection';
@@ -16,7 +17,9 @@ vi.mock('@/components/ui/InputField/InputField', () => ({
 vi.mock('./ProfileFieldRow', () => ({
     default: ({ label, htmlFor, children }: any) => (
         <div>
-            <label htmlFor={htmlFor}>{label}</label>
+            <label htmlFor={htmlFor}>
+                {label}
+            </label>
             {children}
         </div>
     ),
@@ -49,6 +52,9 @@ describe('OrganizationSection', () => {
                 late_grace_minutes: '15',
             },
             setCompanyInfo: vi.fn(),
+            isCompanyDirty: true,
+            savingCompanyInfo: false,
+            saveCompanyInfo: vi.fn(),
 
             isCompanyNameEdit: false,
             setIsCompanyNameEdit: vi.fn(),
@@ -122,6 +128,16 @@ describe('OrganizationSection', () => {
 
             expect(company.setCompanyInfo).toHaveBeenCalled();
         });
+
+        it('should save company information when Enter is pressed in an input', () => {
+            renderComponent(true);
+
+            fireEvent.keyDown(screen.getByLabelText('Company Name'), {
+                key: 'Enter',
+            });
+
+            expect(company.saveCompanyInfo).toHaveBeenCalledOnce();
+        });
     });
 
     describe('Working Hours', () => {
@@ -132,8 +148,6 @@ describe('OrganizationSection', () => {
             expect(screen.getByDisplayValue('18:00')).toBeInTheDocument();
             expect(screen.getByDisplayValue('15')).toBeInTheDocument();
         });
-
-
     });
 
     describe('Team Access', () => {

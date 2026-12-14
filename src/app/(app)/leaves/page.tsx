@@ -9,6 +9,7 @@ import PillTabs from '@/components/ui/PillTabs';
 import Button from '@/components/ui/Button/Button';
 import MultiSelect from '@/components/ui/MultiSelect';
 import { showToast } from '@/lib/toast';
+import { Table, TableColumn } from '@/components/ui/Table';
 
 interface Leave {
   id: number;
@@ -178,6 +179,166 @@ export default function LeavesPage() {
     }
   };
 
+  // <thead>
+  //   <tr><th>Employee</th><th>Type</th><th>Dates</th><th>Reason</th><th>Status</th><th>Actions</th></tr>
+  // </thead>
+
+  const leaveColumns: TableColumn<Leave>[] = [
+    {
+      key: 'employee_name',
+      title: 'Employee',
+      render: (l) => (
+        <div>
+          <div className="cell-title">{l.employee_name}</div>
+          <div className="cell-subtitle">{l.designation}</div>
+        </div>
+      ),
+    },
+    {
+      key: 'leave_type',
+      title: 'Type',
+      render: (l) => (
+        <span
+          className="badge"
+          style={{
+            background: `${LEAVE_COLORS[l.leave_type] || 'var(--color-text-muted)'}22`,
+            color: LEAVE_COLORS[l.leave_type] || 'var(--color-text-muted)',
+            fontWeight: 600,
+            textTransform: 'capitalize',
+          }}
+        >
+          {l.leave_type}
+        </span>
+      ),
+    },
+    {
+      key: 'start_date',
+      title: 'Dates',
+      render: (l) => (
+        <div>
+          <div className="text-sm">
+            {new Date(l.start_date).toLocaleDateString()}
+          </div>
+          <div className="text-muted" style={{ fontSize: 12 }}>
+            to {new Date(l.end_date).toLocaleDateString()}
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'reason',
+      title: 'Reason',
+      render: (l) => (
+        <div className="truncate text-sm" style={{ maxWidth: 200 }}>
+          {l.reason || '—'}
+        </div>
+      ),
+    },
+    {
+      key: 'status',
+      title: 'Status',
+      render: (l) => {
+        const ds = displayStatus(l);
+        const meta = STATUS_META[ds];
+
+        return (
+          <div>
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                padding: '3px 10px',
+                borderRadius: 20,
+                fontSize: 12,
+                fontWeight: 600,
+                background: meta.bg,
+                color: meta.color,
+              }}
+            >
+              <span
+                style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: '50%',
+                  background: meta.dot,
+                  flexShrink: 0,
+                }}
+              />
+              {meta.label}
+            </span>
+
+            {(ds === 'approved' || ds === 'rejected') && l.reviewer_name && (
+              <div className="text-muted" style={{ fontSize: 11, marginTop: 2 }}>
+                by {l.reviewer_name}
+              </div>
+            )}
+          </div>
+        );
+      },
+    },
+    {
+      key: 'id',
+      title: 'Actions',
+      render: (l) => {
+        const isOwn = l.employee_id === user?.id;
+        const ds = displayStatus(l);
+        const expired = ds === 'expired';
+
+        const canApproveReject =
+          l.status === 'pending' && !expired && canApprove(l.employee_id);
+
+        const canEditCancel = l.status === 'pending' && !expired && isOwn;
+
+        return (
+          <div className="flex gap-2" style={{ flexWrap: 'wrap' }}>
+            {canApproveReject && (
+              <>
+                <button
+                  className="btn btn-sm btn-accent"
+                  onClick={() => approve(l.id)}
+                >
+                  Approve
+                </button>
+
+                <button
+                  className="btn btn-sm btn-danger"
+                  onClick={() => reject(l.id)}
+                >
+                  Reject
+                </button>
+              </>
+            )}
+
+            {canEditCancel && (
+              <>
+                <button
+                  className="btn btn-sm btn-ghost"
+                  onClick={() => openEditModal(l)}
+                >
+                  Edit
+                </button>
+
+                <button
+                  className="btn btn-sm btn-danger"
+                  onClick={() => cancelLeave(l.id)}
+                >
+                  Cancel
+                </button>
+              </>
+            )}
+
+            {expired && l.status === 'pending' && (
+              <span className="text-muted" style={{ fontSize: 11 }}>
+                No actions available
+              </span>
+            )}
+          </div>
+        );
+      },
+    },
+  ]
+
   return (
     <div>
       <div className="page-header">
@@ -219,80 +380,12 @@ export default function LeavesPage() {
 
       <div className="card">
         <div className="table-wrap">
-          <table>
-            <thead>
-              <tr><th>Employee</th><th>Type</th><th>Dates</th><th>Reason</th><th>Status</th><th>Actions</th></tr>
-            </thead>
-            <tbody>
-              {leaves.length === 0 && (
-                <tr><td colSpan={6} style={{ textAlign: 'center', padding: 32, color: 'var(--color-text-muted)' }}>No leave requests found</td></tr>
-              )}
-              {leaves.map(l => {
-                const isOwn = l.employee_id === user?.id;
-                const ds = displayStatus(l);
-                const meta = STATUS_META[ds];
-                const expired = ds === 'expired';
-
-                // Actions only allowed while leave dates are still in the future
-                const canApproveReject = l.status === 'pending' && !expired &&
-                  canApprove(l.employee_id);
-                const canEditCancel = l.status === 'pending' && !expired && isOwn;
-
-                return (
-                  <tr key={l.id} style={{ opacity: expired ? 0.6 : 1 }}>
-                    <td>
-                      <div className="cell-title">{l.employee_name}</div>
-                      <div className="cell-subtitle">{l.designation}</div>
-                    </td>
-                    <td>
-                      <span className="badge" style={{ background: `${LEAVE_COLORS[l.leave_type]}22`, color: LEAVE_COLORS[l.leave_type], fontWeight: 600, textTransform: 'capitalize' }}>
-                        {l.leave_type}
-                      </span>
-                    </td>
-                    <td>
-                      <div className="text-sm">{new Date(l.start_date).toLocaleDateString()}</div>
-                      <div className="text-muted" style={{ fontSize: 12 }}>to {new Date(l.end_date).toLocaleDateString()}</div>
-                    </td>
-                    <td style={{ maxWidth: 200 }}><div className="truncate text-sm">{l.reason || '—'}</div></td>
-                    <td>
-                      <span style={{
-                        display: 'inline-flex', alignItems: 'center', gap: 5,
-                        padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600,
-                        background: meta.bg, color: meta.color,
-                      }}>
-                        <span style={{ width: 6, height: 6, borderRadius: '50%', background: meta.dot, flexShrink: 0 }} />
-                        {meta.label}
-                      </span>
-                      {(ds === 'approved' || ds === 'rejected') && l.reviewer_name && (
-                        <div className="text-muted" style={{ fontSize: 11, marginTop: 2 }}>
-                          by {l.reviewer_name}
-                        </div>
-                      )}
-                    </td>
-                    <td>
-                      <div className="flex gap-2" style={{ flexWrap: 'wrap' }}>
-                        {canApproveReject && (
-                          <>
-                            <button className="btn btn-sm btn-accent" onClick={() => approve(l.id)}>Approve</button>
-                            <button className="btn btn-sm btn-danger" onClick={() => reject(l.id)}>Reject</button>
-                          </>
-                        )}
-                        {canEditCancel && (
-                          <>
-                            <button className="btn btn-sm btn-ghost" onClick={() => openEditModal(l)}>Edit</button>
-                            <button className="btn btn-sm btn-danger" onClick={() => cancelLeave(l.id)}>Cancel</button>
-                          </>
-                        )}
-                        {expired && l.status === 'pending' && (
-                          <span className="text-muted" style={{ fontSize: 11 }}>No actions available</span>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <Table<Leave>
+            columns={leaveColumns}
+            data={leaves}
+            rowKey="id"
+            emptyMessage="No leave requests found."
+          />
         </div>
 
         {/* Mobile replacement for the table above — same data, card-per-row (see .row-cards in table.css) */}

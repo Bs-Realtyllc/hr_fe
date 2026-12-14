@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -36,8 +35,6 @@ type DocumentSection = {
     actionLabel: string;
     documents: DocField[];
 };
-
-
 
 const MAX_FILES = 4;
 

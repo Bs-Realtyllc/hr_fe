@@ -3,7 +3,7 @@ import Link from "next/link";
 
 export default function NotFound() {
     return (
-        <div className="fixed  top-0 right-0 left-[260px]   h-full flex justify-center items-center">
+        <div className="fixed w-full h-full flex justify-center items-center">
             <div className="flex flex-col gap-4 items-center">
                 <img src="/images/error.png" alt="Error" width={150} height={150} />
 
