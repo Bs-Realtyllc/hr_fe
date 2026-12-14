@@ -74,6 +74,7 @@ const allNav: { section: string; items: NavItem[] }[] = [
     section: 'Growth',
     items: [
       { href: '/goals',                   label: 'Goals & OKRs',        icon: 'si_target-line.svg',    roles: ['admin', 'lead'] as Role[] },
+      { href: '/performance/360',         label: 'Performance 360',     icon: 'trend-up.svg',          roles: ['admin', 'lead'] as Role[] },
       { href: '/performance',             label: 'Performance Reviews', icon: 'trend-up.svg',          roles: ['admin', 'lead'] as Role[] },
       { href: '/performance/cycles',      label: 'Review Cycles',       icon: 'repeat.svg',            roles: ['admin', 'lead'] as Role[] },
       { href: '/performance/calibration', label: 'Calibration',         icon: 'sliders.svg',           roles: ['admin', 'lead'] as Role[] },
