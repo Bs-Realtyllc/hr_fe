@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
 import { employeesApi } from '@/lib/queries/employees';
-import { usePermissions } from '@/hooks/usePermissions';
 import type { EmployeeName as Employee } from '@/types';
 import { api } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
@@ -25,6 +24,15 @@ interface Standup {
 }
 
 
+// Whose names each role can pick in the employee filter. Mirrors VISIBLE_ROLES
+// in hr_be/src/services/standup.service.ts, which enforces it on the API.
+const VISIBLE_ROLES: Record<string, string[]> = {
+  intern: ['intern'],
+  employee: ['intern', 'employee'],
+  admin: ['intern', 'employee', 'admin'],
+  lead: ['intern', 'employee', 'admin', 'lead'],
+};
+
 function initials(name: string) {
   return name
     .split(" ")
@@ -44,7 +52,6 @@ function fmtDate(d: string) {
 
 export default function StandupsPage() {
   const { user } = useAuth();
-  const { isPrivileged } = usePermissions();
 
   const [standups, setStandups] = useState<Standup[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -54,15 +61,17 @@ export default function StandupsPage() {
   const [showModal, setShowModal] = useState(false);
   const [form, setForm] = useState({ workedOn: "", completed: "", inProgress: "", nextUp:'', blockers:'', links:'' });
 
+  const role = user?.role ?? '';
+  const canFilterByEmployee = (VISIBLE_ROLES[role] ?? []).length > 0;
+
   useEffect(() => {
-    if (isPrivileged) {
-      employeesApi
-        .names<Employee>()
-        .then(setEmployees)
-        .catch(() => {showToast('error', 'Failed to load employee data')});
-    }
-  }, [isPrivileged]);
-  console.log(employees)
+    const visible = VISIBLE_ROLES[role] ?? [];
+    if (!visible.length) return;
+    employeesApi
+      .names<Employee>()
+      .then((rows) => setEmployees(rows.filter((e) => visible.includes(e.role))))
+      .catch(() => {showToast('error', 'Failed to load employee data')});
+  }, [role]);
 
   const load = () => {
     const params = new URLSearchParams();
@@ -176,7 +185,7 @@ export default function StandupsPage() {
       {/* Filters */}
       <div className="card mb-4" style={{ padding: "14px 20px" }}>
         <div className="flex items-center gap-3" style={{ flexWrap: "wrap" }}>
-          {isPrivileged && (
+          {canFilterByEmployee && (
             <div className="standup-filter">
               <label className="form-label">
                 Employee
