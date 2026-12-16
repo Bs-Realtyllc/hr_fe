@@ -3,6 +3,7 @@ import { useRouter } from 'next/navigation';
 import type { Employee } from '@/types';
 import { initials, roleColors } from '../utils';
 import { BSRealtyAvatar } from '@bsrealtyllc/design-system';
+import { profilePhotoUrl } from '@/features/calendar/profilePhoto';
 
 /** One person in the team directory; opens their profile on click. */
 export default function EmployeeCard({ emp, isMe }: { emp: Employee; isMe: boolean }) {
@@ -16,7 +17,7 @@ export default function EmployeeCard({ emp, isMe }: { emp: Employee; isMe: boole
       <div className="flex items-center gap-3 mb-4">
         {/* <div className="avatar avatar-lg">{initials(emp.name)}</div>
          */}
-        <BSRealtyAvatar size="xl" name={emp.name} src={`http://localhost:6002/uploads/profile/photo/${emp.profile_picture}` || undefined} />
+        <BSRealtyAvatar size="xl" name={emp.name} src={profilePhotoUrl(emp.profile_picture)} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="flex items-center gap-2">
             <div className="font-semibold" style={{ fontSize: 15 }}>
