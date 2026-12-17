@@ -559,7 +559,7 @@ function ScheduleModal({
                             <label className="form-label">Repeat</label>
                             <div className="flex flex-wrap gap-(--space-12)">
                                 {(['', 'daily', 'weekly', 'monthly'] as const).map(opt => (
-                                    <label key={opt} className="flex items-center gap-(--space-6) cursor-pointer text-(length:--label-sm-size) leading-(--label-sm-leading) font-medium text-(--neutral-normal)">
+                                    <label key={opt} className="flex items-center gap-(--space-4) cursor-pointer text-(length:--label-sm-size) leading-(--label-sm-leading) font-medium text-(--neutral-normal)">
                                         <input
                                             type="radio"
                                             name="recurrence"
@@ -1664,7 +1664,7 @@ const CalendarPage = () => {
 
 
                 {/* Summary cards — Figma node 2719:16406 */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-(--space-20) items-start">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-(--space-20)">
                     <div className="flex flex-col gap-(--space-20)">
                         <CompanyHolidaysCard holidays={holidays} onViewAll={() => setShowHolidayList(true)} />
                         <MonthOverviewCard month={currentDate} meetings={meetings} events={calendarEvents} holidays={holidays} />
