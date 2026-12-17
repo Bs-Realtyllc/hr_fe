@@ -15,3 +15,6 @@ tsconfig.tsbuildinfo
 
 # Storybook build output
 storybook-static/
+
+# Test coverage
+coverage/

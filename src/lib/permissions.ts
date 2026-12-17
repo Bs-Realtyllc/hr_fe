@@ -45,6 +45,7 @@ export const ROUTE_ROLES: Record<string, readonly Role[]> = {
   '/employees': ['admin', 'lead', 'intern'],
   '/org-chart': ALL_ROLES,
   '/active': ALL_ROLES,
+  '/attendance': ALL_ROLES,
   '/tracker': ['lead', 'employee', 'intern'], // same rule as tracksAttendance()
   '/onboarding': ['admin', 'lead'],
   '/onboard-form-layout': ['admin', 'lead'],

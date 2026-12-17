@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { showToast } from "@/lib/toast";
 import { getPosition, geolocationErrorMessage } from "@/lib/geolocation";
+import MaskIcon from "../ui/MaskIcon";
+import Button from "../ui/Button/Button";
 
 interface clockInResponse {
   message: string;
@@ -120,33 +122,42 @@ export default function ClockInPopup() {
   if ((isWithinClockInWindow(workingHours.workStart, workingHours.workEnd) && status === 'idle' && getKey()) || forcePopup) {
     return (
       <div className="modal-overlay flex items-center justify-center p-4">
-        <div className="modal max-w-sm w-full p-6">
-          <h2 className="text-lg font-semibold mb-2">
-            Do you want to clock in?
-          </h2>
+        <div className="flex flex-col gap-6 items-center bg-(--soft-white-light) rounded-xl p-8 shadow-(--shadow-popup)">
+          <div className="space-y-2 text-center w-[285px]">
+            <MaskIcon src="/icons/clock.svg" size={40} color="var(--blue-dark-normal)" />
+            <div className="space-y-1">
+              <h2 className="text-[20px] font-semibold leading-7 text-(--neutral-normal)">
+                Do you want to clock in?          </h2>
 
-          <label className="flex items-center gap-2 text-sm text-slate-600 my-4">
-            <input
-              type="checkbox"
-              onChange={(e) => setKey(e.target.checked ? "0" : "1")}
-            />
-            Don&apos;t remind me again
-          </label>
+              {/* <label className="flex items-center gap-2 text-[14px] font-medium text-(--gray-dark-normal)">
+                <input
+                  type="checkbox"
+                  onChange={(e) => setKey(e.target.checked ? "0" : "1")}
+                />
+                Don&apos;t remind me again
+              </label> */}
+            </div>
+          </div>
 
-          <div className="flex gap-3 justify-end">
-            <button
+          <div className="flex gap-3 justify-center w-full">
+            <Button
+              variant="text"
+              className='outline w-[125px] text-(--blue-dark-normal)!'
+              size="small"
               onClick={() => setShowPopup(false)}
-              className="btn btn-ghost"
             >
               Ignore
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="primary"
+              size="small"
+              className='w-[125px]'
               onClick={handleClockIn}
               disabled={loading}
-              className="btn btn-primary"
+
             >
               {loading ? "Clocking in…" : "Clock In"}
-            </button>
+            </Button>
           </div>
         </div>
       </div>

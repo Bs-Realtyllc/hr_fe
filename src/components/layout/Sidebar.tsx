@@ -31,8 +31,8 @@ const allNav: { section: string; items: NavItem[] }[] = [
   {
     section: 'Overview',
     items: [
-      { href: '/',      label: 'Dashboard', icon: 'dashboard.svg' },
-      { href: '/inbox', label: 'Inbox',     icon: 'inbox.svg' },
+      { href: '/', label: 'Dashboard', icon: 'dashboard.svg' },
+      { href: '/inbox', label: 'Inbox', icon: 'inbox.svg' },
     ],
   },
 
@@ -40,10 +40,10 @@ const allNav: { section: string; items: NavItem[] }[] = [
   {
     section: 'People',
     items: [
-      { href: '/employees',  label: 'Team Directory',   icon: 'user-02.svg',      roles: ['admin', 'lead'] as Role[] },
-      { href: '/org-chart',  label: 'Org Chart',        icon: 'users.svg',        roles: ['admin', 'lead'] as Role[] },
-      { href: '/active',     label: 'Active Employees', icon: 'shield.svg',       roles: ['admin', 'lead'] as Role[] },
-      { href: '/onboarding', label: 'Onboarding',       icon: 'user-plus-02.svg', roles: ['admin', 'lead'] as Role[] },
+      { href: '/employees', label: 'Team Directory', icon: 'user-02.svg', roles: ['admin', 'lead'] as Role[] },
+      { href: '/org-chart', label: 'Org Chart', icon: 'users.svg', roles: ['admin', 'lead'] as Role[] },
+      { href: '/active', label: 'Active Employees', icon: 'shield.svg', roles: ['admin', 'lead'] as Role[] },
+      { href: '/onboarding', label: 'Onboarding', icon: 'user-plus-02.svg', roles: ['admin', 'lead'] as Role[] },
     ],
   },
 
@@ -51,9 +51,9 @@ const allNav: { section: string; items: NavItem[] }[] = [
   {
     section: 'Attendance & Leave',
     items: [
-      { href: '/tracker',  label: 'Time Tracker',   icon: 'clock.svg',     roles: ['admin', 'lead'] as Role[] },
-      { href: '/leaves',   label: 'Leave Requests', icon: 'calendar.svg',  roles: ['admin', 'lead'] as Role[] },
-      { href: '/overtime', label: 'Overtime',       icon: 'clock-01.svg',  roles: ['admin', 'lead'] as Role[] },
+      { href: '/tracker', label: 'Time Tracker', icon: 'clock.svg', roles: ['admin', 'lead'] as Role[] },
+      { href: '/leaves', label: 'Leave Requests', icon: 'calendar.svg', roles: ['admin', 'lead'] as Role[] },
+      { href: '/overtime', label: 'Overtime', icon: 'clock-01.svg', roles: ['admin', 'lead'] as Role[] },
     ],
   },
 
@@ -61,11 +61,11 @@ const allNav: { section: string; items: NavItem[] }[] = [
   {
     section: 'Work',
     items: [
-      { href: '/projects',  label: 'Projects',         icon: 'briefcase-02.svg',      roles: ['admin', 'lead'] as Role[] },
-      { href: '/my-issues', label: 'Issues',           icon: 'list-checks.svg',       roles: ['admin', 'lead'] as Role[] },
-      { href: '/standups',  label: 'Standups',         icon: 'message-square-01.svg', roles: ['admin', 'lead'] as Role[] },
-      { href: '/calendar',  label: 'Calendar',         icon: 'calendar.svg',          roles: ['admin', 'lead'] as Role[] },
-      { href: '/servers',   label: 'Services & Access',icon: 'server-01.svg',         roles: ['admin', 'lead'] as Role[] },
+      { href: '/projects', label: 'Projects', icon: 'briefcase-02.svg', roles: ['admin', 'lead'] as Role[] },
+      { href: '/my-issues', label: 'Issues', icon: 'list-checks.svg', roles: ['admin', 'lead'] as Role[] },
+      { href: '/standups', label: 'Standups', icon: 'message-square-01.svg', roles: ['admin', 'lead'] as Role[] },
+      { href: '/calendar', label: 'Calendar', icon: 'calendar.svg', roles: ['admin', 'lead'] as Role[] },
+      { href: '/servers', label: 'Services & Access', icon: 'server-01.svg', roles: ['admin', 'lead'] as Role[] },
     ],
   },
 
@@ -73,12 +73,12 @@ const allNav: { section: string; items: NavItem[] }[] = [
   {
     section: 'Growth',
     items: [
-      { href: '/goals',                   label: 'Goals & OKRs',        icon: 'si_target-line.svg',    roles: ['admin', 'lead'] as Role[] },
-      { href: '/performance',             label: 'Performance Reviews', icon: 'trend-up.svg',          roles: ['admin', 'lead'] as Role[] },
-      { href: '/performance/cycles',      label: 'Review Cycles',       icon: 'repeat.svg',            roles: ['admin', 'lead'] as Role[] },
-      { href: '/performance/calibration', label: 'Calibration',         icon: 'sliders.svg',           roles: ['admin', 'lead'] as Role[] },
-      { href: '/feedback',                label: 'Feedback',            icon: 'message-circle-02.svg', roles: ['admin', 'lead'] as Role[] },
-      { href: LEARNING_URL,               label: 'Learning',            icon: 'book-open.svg',         roles: ['admin', 'lead'] as Role[], external: true },
+      { href: '/goals', label: 'Goals & OKRs', icon: 'si_target-line.svg', roles: ['admin', 'lead'] as Role[] },
+      { href: '/performance', label: 'Performance Reviews', icon: 'trend-up.svg', roles: ['admin', 'lead'] as Role[] },
+      { href: '/performance/cycles', label: 'Review Cycles', icon: 'repeat.svg', roles: ['admin', 'lead'] as Role[] },
+      { href: '/performance/calibration', label: 'Calibration', icon: 'sliders.svg', roles: ['admin', 'lead'] as Role[] },
+      { href: '/feedback', label: 'Feedback', icon: 'message-circle-02.svg', roles: ['admin', 'lead'] as Role[] },
+      { href: LEARNING_URL, label: 'Learning', icon: 'book-open.svg', roles: ['admin', 'lead'] as Role[], external: true },
     ],
   },
 
@@ -86,9 +86,9 @@ const allNav: { section: string; items: NavItem[] }[] = [
   {
     section: 'Resources',
     items: [
-      { href: '/documents', label: 'Documents',          icon: 'document.svg',      roles: ['admin', 'lead'] as Role[] },
-      { href: '/resources', label: 'Resources',          icon: 'book-open.svg',     roles: ['admin', 'lead'] as Role[] },
-      { href: '/culture',   label: 'Events & Milestones',icon: 'calendar-check.svg',roles: ['admin', 'lead'] as Role[] },
+      { href: '/documents', label: 'Documents', icon: 'document.svg', roles: ['admin', 'lead'] as Role[] },
+      { href: '/resources', label: 'Resources', icon: 'book-open.svg', roles: ['admin', 'lead'] as Role[] },
+      { href: '/culture', label: 'Events & Milestones', icon: 'calendar-check.svg', roles: ['admin', 'lead'] as Role[] },
     ],
   },
 
@@ -96,8 +96,8 @@ const allNav: { section: string; items: NavItem[] }[] = [
   {
     section: 'Pay',
     items: [
-      { href: '/payroll',      label: 'Payroll & Taxes', icon: 'dollar.svg', roles: ['admin'] as Role[] },
-      { href: '/payroll/runs', label: 'Pay Runs',        icon: 'dollar.svg', roles: ['admin', 'lead'] as Role[] },
+      { href: '/payroll', label: 'Payroll & Taxes', icon: 'dollar.svg', roles: ['admin'] as Role[] },
+      { href: '/payroll/runs', label: 'Pay Runs', icon: 'dollar.svg', roles: ['admin', 'lead'] as Role[] },
     ],
   },
 
@@ -114,8 +114,8 @@ const allNav: { section: string; items: NavItem[] }[] = [
   {
     section: 'Submissions',
     items: [
-      { href: '/weekly-reports',      label: 'Weekly Report',  icon: 'chart-up.svg',    },
-      { href: '/monthly-submissions', label: 'Monthly Report', icon: 'chart-down.svg',  },
+      { href: '/weekly-reports', label: 'Weekly Report', icon: 'chart-up.svg', },
+      { href: '/monthly-submissions', label: 'Monthly Report', icon: 'chart-down.svg', },
     ],
   },
 
@@ -136,10 +136,10 @@ const allNav: { section: string; items: NavItem[] }[] = [
   {
     section: 'My Work',
     items: [
-      { href: '/projects',  label: 'Projects',  icon: 'briefcase-02.svg',      roles: ['employee', 'intern'] as Role[] },
-      { href: '/my-issues', label: 'My Issues', icon: 'list-checks.svg',       roles: ['employee', 'intern'] as Role[] },
-      { href: '/standups',  label: 'Standups',  icon: 'message-square-01.svg', roles: ['employee', 'intern'] as Role[] },
-      { href: '/calendar',  label: 'Calendar',  icon: 'calendar.svg',          roles: ['employee', 'intern'] as Role[] },
+      { href: '/projects', label: 'Projects', icon: 'briefcase-02.svg', roles: ['employee', 'intern'] as Role[] },
+      { href: '/my-issues', label: 'My Issues', icon: 'list-checks.svg', roles: ['employee', 'intern'] as Role[] },
+      { href: '/standups', label: 'Standups', icon: 'message-square-01.svg', roles: ['employee', 'intern'] as Role[] },
+      { href: '/calendar', label: 'Calendar', icon: 'calendar.svg', roles: ['employee', 'intern'] as Role[] },
     ],
   },
 
@@ -147,9 +147,9 @@ const allNav: { section: string; items: NavItem[] }[] = [
   {
     section: 'Attendance',
     items: [
-      { href: '/active',   label: 'Attendance',       icon: 'calendar-check-02.svg', roles: ['employee', 'intern'] as Role[] },
-      { href: '/leaves',   label: 'Leave Request',    icon: 'calendar.svg',          roles: ['employee', 'intern'] as Role[] },
-      { href: '/overtime', label: 'Overtime Request', icon: 'clock-01.svg',          roles: ['employee', 'intern'] as Role[] },
+      { href: '/attendance', label: 'Attendance', icon: 'calendar-check-02.svg', roles: ['employee', 'intern'] as Role[] },
+      { href: '/leaves', label: 'Leave Request', icon: 'calendar.svg', roles: ['employee', 'intern'] as Role[] },
+      { href: '/overtime', label: 'Overtime Request', icon: 'clock-01.svg', roles: ['employee', 'intern'] as Role[] },
     ],
   },
 
@@ -157,8 +157,8 @@ const allNav: { section: string; items: NavItem[] }[] = [
   {
     section: 'My Pay',
     items: [
-      { href: '/payroll',       label: 'My Pay',    icon: 'dollar.svg', roles: ['employee', 'intern'] as Role[] },
-      { href: '/payroll/slips', label: 'Payslips',  icon: 'dollar.svg', roles: ['employee', 'intern'] as Role[] },
+      { href: '/payroll', label: 'My Pay', icon: 'dollar.svg', roles: ['employee', 'intern'] as Role[] },
+      { href: '/payroll/slips', label: 'Payslips', icon: 'dollar.svg', roles: ['employee', 'intern'] as Role[] },
     ],
   },
 
@@ -166,9 +166,9 @@ const allNav: { section: string; items: NavItem[] }[] = [
   {
     section: 'My Growth',
     items: [
-      { href: '/goals',       label: 'My Goals',   icon: 'si_target-line.svg',    roles: ['employee', 'intern'] as Role[] },
-      { href: '/performance', label: 'My Reviews', icon: 'trend-up.svg',          roles: ['employee', 'intern'] as Role[] },
-      { href: '/feedback',    label: 'Feedback',   icon: 'message-circle-02.svg', roles: ['employee', 'intern'] as Role[] },
+      { href: '/goals', label: 'My Goals', icon: 'si_target-line.svg', roles: ['employee', 'intern'] as Role[] },
+      { href: '/performance', label: 'My Reviews', icon: 'trend-up.svg', roles: ['employee', 'intern'] as Role[] },
+      { href: '/feedback', label: 'Feedback', icon: 'message-circle-02.svg', roles: ['employee', 'intern'] as Role[] },
     ],
   },
 
@@ -176,8 +176,8 @@ const allNav: { section: string; items: NavItem[] }[] = [
   {
     section: 'Company',
     items: [
-      { href: '/resources', label: 'Resources',          icon: 'book-open.svg',     roles: ['employee', 'intern'] as Role[] },
-      { href: '/culture',   label: 'Events & Milestones',icon: 'calendar-check.svg',roles: ['employee', 'intern'] as Role[] },
+      { href: '/resources', label: 'Resources', icon: 'book-open.svg', roles: ['employee', 'intern'] as Role[] },
+      { href: '/culture', label: 'Events & Milestones', icon: 'calendar-check.svg', roles: ['employee', 'intern'] as Role[] },
     ],
   },
 ];
@@ -396,29 +396,29 @@ export default function Sidebar() {
                       <span>Profile</span>
                     </div>
                     {canAccessRoute(user, '/settings') && (
-                    <div className={`flex items-center py-2 px-3 gap-1 rounded-lg text-[14px] font-medium text-(--neutral-normal) cursor-pointer ${pathname === '/settings'
-                      ? 'bg-(--blue-sky-light)'
-                      : 'hover:bg-(--blue-sky-light)'
-                      }`}
-                      onClick={() => {
-                        setShowProfileToogle(false);
-                        router.push('/settings');
-                      }} title="Settings">
-                      <span
-                        className="inline-block h-[18px] w-[18px] bg-(--neutral-dark)"
-                        style={{
-                          WebkitMaskImage: 'url(/icons/settings.svg)',
-                          maskImage: 'url(/icons/settings.svg)',
-                          WebkitMaskRepeat: 'no-repeat',
-                          maskRepeat: 'no-repeat',
-                          WebkitMaskPosition: 'center',
-                          maskPosition: 'center',
-                          WebkitMaskSize: 'contain',
-                          maskSize: 'contain',
-                        }}
-                      />
-                      <span>Setting</span>
-                    </div>
+                      <div className={`flex items-center py-2 px-3 gap-1 rounded-lg text-[14px] font-medium text-(--neutral-normal) cursor-pointer ${pathname === '/settings'
+                        ? 'bg-(--blue-sky-light)'
+                        : 'hover:bg-(--blue-sky-light)'
+                        }`}
+                        onClick={() => {
+                          setShowProfileToogle(false);
+                          router.push('/settings');
+                        }} title="Settings">
+                        <span
+                          className="inline-block h-[18px] w-[18px] bg-(--neutral-dark)"
+                          style={{
+                            WebkitMaskImage: 'url(/icons/settings.svg)',
+                            maskImage: 'url(/icons/settings.svg)',
+                            WebkitMaskRepeat: 'no-repeat',
+                            maskRepeat: 'no-repeat',
+                            WebkitMaskPosition: 'center',
+                            maskPosition: 'center',
+                            WebkitMaskSize: 'contain',
+                            maskSize: 'contain',
+                          }}
+                        />
+                        <span>Setting</span>
+                      </div>
                     )}
                     <div className={`flex items-center py-2 px-3 gap-1 rounded-lg text-[14px] font-medium text-(--neutral-normal) cursor-pointer ${pathname === '/updates'
                       ? 'bg-(--blue-sky-light)'

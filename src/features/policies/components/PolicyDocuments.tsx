@@ -7,6 +7,7 @@ import PdfThumbnail from './PdfThumbnail';
 import Button from '@/components/ui/Button/Button';
 import MaskIcon from '@/components/ui/MaskIcon';
 import InputField from '@/components/ui/InputField/InputField';
+import { Table, TableColumn } from '@/components/ui/Table';
 
 interface ResourceDocument {
   id: number;
@@ -535,18 +536,6 @@ export default function PolicyDocuments({
     setPreviewFor(null);
   }
 
-  // function previewSubmission(sub: Submission, policyTitle: string) {
-
-  //   setPreviewFor({
-
-  //     title: `${sub.employee_name} — ${policyTitle}`,
-
-  //     url: `${BACKEND_URL}/uploads/policy-acks/${sub.signed_file_path}`,
-
-  //   });
-
-  // }
-
   async function downloadFile(
     title: string,
     folder: 'documents' | 'policy-acks',
@@ -735,6 +724,207 @@ export default function PolicyDocuments({
       : Number(Boolean(b.is_pinned)) - Number(Boolean(a.is_pinned));
   });
 
+  const policyColumns: TableColumn<Policy>[] = [
+    {
+      key: 'title',
+      title: 'Name',
+      width: '40%',
+      headerRender: () => (
+        <div className="flex items-center gap-2">
+          Name
+          <button
+            type="button"
+            aria-label={`Sort by name ${sortDirection === 'asc' ? 'ascending' : 'descending'}`}
+            onClick={() => {
+              if (sortField !== 'name') {
+                setSortField('name');
+                setSortDirection('asc');
+              } else {
+                setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
+              }
+            }}
+            className="bg-(--gray-normal) p-1 rounded-full h-[22px] w-[22px] flex items-center justify-center"
+          >
+            <span
+              className="inline-block h-4 w-4 bg-(--soft-white-light)"
+              style={{
+                WebkitMaskImage: 'url(/icons/arrow-up.svg)',
+                maskImage: 'url(/icons/arrow-up.svg)',
+                WebkitMaskRepeat: 'no-repeat',
+                maskRepeat: 'no-repeat',
+                WebkitMaskPosition: 'center',
+                maskPosition: 'center',
+                WebkitMaskSize: 'contain',
+                maskSize: 'contain',
+                transform:
+                  sortField === 'name' && sortDirection === 'desc'
+                    ? 'rotate(180deg)'
+                    : 'rotate(0deg)',
+              }}
+            />
+          </button>
+        </div>
+      ),
+      render: (p) => (
+        <div className="flex items-center gap-3">
+          <DocumentIcon extension={getFileExtension(p.file_path)} />
+          <span className="text-[14px] font-medium text-(--gray-darker)">
+            {policyFilename(p)}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: 'uploaded_by_name',
+      title: 'Owner',
+      className: 'hidden lg:table-cell',
+      render: (p) => p.uploaded_by_name || 'Admin',
+    },
+    {
+      key: 'date_modified',
+      title: 'Date Modified',
+      className: 'hidden lg:table-cell',
+      render: (p) =>
+        p.date_modified
+          ? fmtDate(p.date_modified)
+          : p.created_at
+            ? fmtDate(p.created_at)
+            : 'N/A',
+    },
+    {
+      key: 'file_size',
+      title: 'File Size',
+      className: 'hidden lg:table-cell',
+      render: (p) => p.file_size || 'N/A',
+    },
+    {
+      key: 'actions',
+      title: '',
+      align: 'center',
+      width: '80px',
+      render: (p) => (
+        selectedPolicyIds.includes(p.id) ? (
+          <button
+            type="button"
+            aria-label="Unselect file"
+            onClick={() => toggleSelectPolicy(p.id)}
+            className="p-1 rounded-md hover:bg-(--blue-dark-light) mx-auto block"
+          >
+            <img
+              src="/icons/square-check.svg"
+              alt="Selected"
+              className="w-5 h-5"
+            />
+          </button>
+        ) : (
+          <div
+            ref={activeDropdown === p.id ? dropdownRef : null}
+            className="relative inline-block"
+          >
+            <button
+              type="button"
+              aria-label={`Actions for ${p.title}`}
+              aria-expanded={activeDropdown === p.id}
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const spaceBelow = window.innerHeight - rect.bottom;
+
+                setDropdownDirection(
+                  spaceBelow < 190 ? 'up' : 'down'
+                );
+
+                setActiveDropdown(prev =>
+                  prev === p.id ? null : p.id
+                );
+              }}
+              className="p-1 rounded-md hover:bg-(--blue-dark-light)"
+            >
+              <span
+                className="inline-block h-6 w-6 bg-(--gray-normal)"
+                style={{
+                  WebkitMaskImage: 'url(/icons/dots-menu.svg)',
+                  maskImage: 'url(/icons/dots-menu.svg)',
+                  WebkitMaskRepeat: 'no-repeat',
+                  maskRepeat: 'no-repeat',
+                  WebkitMaskPosition: 'center',
+                  maskPosition: 'center',
+                  WebkitMaskSize: 'contain',
+                  maskSize: 'contain',
+                }}
+              />
+            </button>
+
+            {activeDropdown === p.id && (
+              <div
+                className={`absolute right-0 w-[264px] bg-(--soft-white-light-active) border border-(--white-light-hover) rounded-lg z-[100] p-3 text-left shadow-lg ${dropdownDirection === 'up'
+                  ? 'bottom-full mb-1'
+                  : 'top-full mt-1'
+                  }`}
+              >
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      toggleSelectPolicy(p.id);
+                      setActiveDropdown(null);
+                    }}
+                    className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
+                  >
+                    <img
+                      src="/icons/square-check.svg"
+                      alt=""
+                      className="w-4 h-4"
+                    />
+                    Select
+                  </button>
+                )}
+
+                {getFileExtension(p.file_path) === 'pdf' && (
+                  <button
+                    type="button"
+                    onClick={() => previewPolicy(p)}
+                    className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
+                  >
+                    <img src="/icons/eye.svg" alt="" className="w-4 h-4" />
+                    Preview
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => downloadPolicy(p)}
+                  className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
+                >
+                  <img
+                    src="/icons/download.svg"
+                    alt=""
+                    className="w-4 h-4"
+                  />
+                  Download
+                </button>
+
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveDropdown(null);
+                      void handleDelete(p);
+                    }}
+                    disabled={deletingId === p.id}
+                    className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
+                  >
+                    <MaskIcon src="/icons/trash-2.svg" size={16} />
+                    {deletingId === p.id ? 'Deleting…' : 'Delete'}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )
+      ),
+    },
+  ];
+
   const sortOptions = [
     { label: 'Name', field: 'name' },
     { label: 'Date Modified', field: 'modified' },
@@ -814,7 +1004,7 @@ export default function PolicyDocuments({
   const showGridView = hasFolders || fileView === 'grid';
   return (
 
-    <div className=' w-full flex flex-col gap-6 mt-4'>
+    <div className=' w-full flex flex-col gap-5 mt-5 '>
 
       {activeFolder && (
         <div className="flex px-3 items-center gap-2 text-[14px] font-medium">
@@ -838,17 +1028,14 @@ export default function PolicyDocuments({
       )}
 
       {/* search box section */}
-      {(hasContent || activeFolder) && <div className="w-full  flex gap-3">
-        <div className='flex w-full gap-3'>
-          <div className="search-bar w-full">
-
-            <span
-              className="icon-mask search-bar-icon"
-              style={{ WebkitMaskImage: 'url(/icons/search.svg)', maskImage: 'url(/icons/search.svg)' }}
-            />
+      {(policies.length > 0 || folders.length > 0 || activeFolder) && <div className="w-full  items-center flex gap-3">
+        <div className='flex w-full gap-3 '>
+          <div className="search-bar w-full " >
+            <MaskIcon className="search-bar-icon" src='/icons/search.svg' />
 
             <input
-              className="form-input"
+              id='search'
+              className="w-full h-full  outline-none"
               placeholder="Search by title..."
               value={search}
               onChange={e => setSearch(e.target.value)}
@@ -858,7 +1045,7 @@ export default function PolicyDocuments({
 
           {/* List / Grid toggle: show only when no folders exist */}
           {(!hasFolders || activeFolder) && (
-            <div className="flex p-2 rounded-lg bg-(--soft-white-light) gap-1">
+            <div className="flex p-2 rounded-lg bg-(--soft-white-light) gap-1 min-w-[100px] justify-center items-center">
 
               {/* List View */}
               <button
@@ -897,6 +1084,98 @@ export default function PolicyDocuments({
               </button>
             </div>
           )}
+
+          <div
+            ref={sortMenuRef}
+            className="relative flex justify-center bg-(--soft-white-light) rounded-lg px-3 py-2"
+          >
+            <button
+              type="button"
+              onClick={() => setShowSortMenu(prev => !prev)}
+              aria-label="Open sorting options"
+              aria-expanded={showSortMenu}
+              className={`flex justify-center items-center px-2 py-1 rounded-sm transition-colors hover:bg-(--blue-sky-light-hover)
+     `}
+            >
+              <span
+                className="inline-block h-6 w-6 bg-(--gray-dark-active)"
+                style={{
+                  WebkitMaskImage: 'url(/icons/bar-chart-2.svg)',
+                  maskImage: 'url(/icons/bar-chart-2.svg)',
+                  WebkitMaskRepeat: 'no-repeat',
+                  maskRepeat: 'no-repeat',
+                  WebkitMaskPosition: 'center',
+                  maskPosition: 'center',
+                  WebkitMaskSize: 'contain',
+                  maskSize: 'contain',
+                  transform: 'rotate(90deg)',
+                }}
+              />
+            </button>
+
+            {showSortMenu && (
+              <div className="absolute right-0 top-full mt-2 w-[260px] bg-(--soft-white-light) border border-(--white-light-hover) rounded-lg shadow-lg z-[500] p-3 text-left">
+                <div className="mb-3">
+                  <p className="px-2 py-2 text-[12px] font-medium text-(--soft-white-dark-active)">
+                    Sort By
+                  </p>
+
+                  {sortOptions.map(option => (
+                    <button
+                      key={option.field}
+                      type="button"
+                      onClick={() => setSelectedSortField(option.field)}
+                      className={`w-full flex items-center gap-3 px-3 py-2 rounded-md text-[14px] font-medium text-(--gray-dark-hover)
+                     ${selectedSortField === option.field
+                          ? 'bg-[#E9EFF4]'
+                          : 'hover:bg-[#E9EFF4]'
+                        }`}
+                    >
+                      <span className="w-4 shrink-0 text-(--blue-dark-normal)">
+                        {selectedSortField === option.field ? '✓' : ''}
+                      </span>
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="border-t border-(--white-light-hover) my-2" />
+
+                <div>
+                  <p className="px-2 py-2 text-[12px] font-medium text-(--soft-white-dark-active)">
+                    Sort Direction
+                  </p>
+
+                  {directionOptions[selectedSortField].map(direction => (
+                    <button
+                      key={direction.value}
+                      type="button"
+                      onClick={() => {
+                        setSortField(selectedSortField);
+                        setSortDirection(direction.value);
+                        setShowSortMenu(false);
+                      }}
+                      className={`w-full flex items-center gap-3 px-3 py-2 rounded-md text-[14px] font-medium text-(--gray-dark-hover)
+                     ${sortField === selectedSortField &&
+                          sortDirection === direction.value
+                          ? 'bg-[#E9EFF4]'
+                          : 'hover:bg-[#E9EFF4]'
+                        }`}
+                    >
+                      <span className="w-4 shrink-0 text-(--blue-dark-normal)">
+                        {sortField === selectedSortField &&
+                          sortDirection === direction.value
+                          ? '✓'
+                          : ''}
+                      </span>
+                      {direction.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
 
         </div>
 
@@ -1073,642 +1352,295 @@ export default function PolicyDocuments({
         )
           : (
             <>
-              {
-                !showGridView ? (
-                  <div className=' p-4 w-full h-full overflow-x-auto rounded-lg bg-(--soft-white-light) '>
+              {!showGridView ? (
+                <div className="p-4 w-full overflow-x-auto rounded-lg bg-(--soft-white-light)">
+                  <Table<Policy>
+                    columns={policyColumns}
+                    data={sortedPolicies}
+                    rowKey="id"
+                    emptyMessage="No documents found."
+                    rowClassName={(p) =>
+                      selectedPolicyIds.includes(p.id)
+                        ? 'bg-[#EBF5FB]'
+                        : ''
+                    }
+                  />
+                </div>
+              ) : (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
+                    gap: 16,
+                    padding: 8,
+                    borderRadius: 12,
+                  }}
+                >
 
-                    <table className=" w-full lg:w-[750px] border-separate border-spacing-y-2">
-                      <thead>
-                        <tr className="bg-(--soft-white-normal)">
-                          <th className="px-4 py-3 rounded-l-lg text-left ">
-                            <div className="flex items-center gap-2 text-(--gray-dark-active) text-[16px] font-medium">
-                              Name
-                              <button
-                                type="button"
-                                aria-label={`Sort by name ${sortDirection === 'asc' ? 'ascending' : 'descending'
-                                  }`}
-                                onClick={() => {
-                                  if (sortField !== 'name') {
-                                    setSortField('name');
-                                    setSortDirection('asc');
-                                  } else {
-                                    setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
-                                  }
-                                }}
-                                className="bg-(--gray-normal) p-1 rounded-full h-[22px] w-[22px] flex items-center justify-center cursor-pointer "
-                              >
-                                <span
-                                  className="inline-block h-4 w-4 bg-(--soft-white-light) transition-transform duration-200"
-                                  style={{
-                                    WebkitMaskImage: 'url(/icons/arrow-up.svg)',
-                                    maskImage: 'url(/icons/arrow-up.svg)',
-                                    WebkitMaskRepeat: 'no-repeat',
-                                    maskRepeat: 'no-repeat',
-                                    WebkitMaskPosition: 'center',
-                                    maskPosition: 'center',
-                                    WebkitMaskSize: 'contain',
-                                    maskSize: 'contain',
-                                    transform:
-                                      sortField !== 'name'
-                                        ? 'rotate(0deg)'
-                                        : sortDirection === 'desc'
-                                          ? 'rotate(180deg)'
-                                          : 'rotate(0deg)',
-                                  }}
-                                />
-                              </button>
-                            </div>
-                          </th>
+                  {folders.map((folder) => {
+                    const isOpen = openFolderId === folder.id;
+                    return (
 
-                          <th className="hidden lg:table-cell">
-                            <span className=" text-center text-(--gray-dark-active) text-[16px] font-medium">Owner</span>
+                      <div
+                        key={folder.id}
+                        ref={(el) => {
+                          folderDropdownRefs.current[folder.id] = el;
+                        }}
+                        onClick={() => {
+                          setActiveFolder(folder);
+                          setSearch('');
+                          setOpenFolderId(null);
+                        }}
+                        className=" relative overflow-hidden p-4  h-[284px] rounded-xl bg-(--soft-white-light) group cursor-pointer"
 
-                          </th>
-
-                          <th className='hidden lg:table-cell' >
-                            <span className="text-center text-(--gray-dark-active) text-[16px] font-medium"> Date Modified</span>
-
-                          </th>
-
-                          <th className='hidden lg:table-cell'>
-                            <span className="hidden lg:inline text-center text-(--gray-dark-active) text-[16px] font-medium">File Size</span>
-
-                          </th>
-
-
-                          <th className='flex justify-center' >
-                            <div ref={sortMenuRef} className="  rounded-r-lg w-14 text-center items-center px-4 relative inline-block">
-                              <button
-                                type="button"
-                                onClick={() => setShowSortMenu(prev => !prev)}
-                                aria-label="Open sorting options"
-                                aria-expanded={showSortMenu}
-                                className="p-2 rounded-md hover:bg-(--blue-dark-light-hover)"
-                              >
-                                <span
-                                  className="inline-block h-4 w-4 bg-(--gray-dark-active) transition-transform duration-200"
-                                  style={{
-                                    WebkitMaskImage: 'url(/icons/bar-chart-2.svg)',
-                                    maskImage: 'url(/icons/bar-chart-2.svg)',
-                                    WebkitMaskRepeat: 'no-repeat',
-                                    maskRepeat: 'no-repeat',
-                                    WebkitMaskPosition: 'center',
-                                    maskPosition: 'center',
-                                    WebkitMaskSize: 'contain',
-                                    maskSize: 'contain',
-                                    transform: 'rotate(90deg)',
-                                  }}
-                                />
-                              </button>
-
-
-                              {showSortMenu && (
-                                <div className="absolute right-0 top-full mt-2 w-[260px] bg-(--soft-white-light) border border-(--white-light-hover) rounded-lg shadow-lg z-500 p-3 text-left ">
-
-                                  {/* Sort By */}
-                                  <div className="mb-3">
-                                    <p className="px-2 py-2 text-[12px] font-medium text-(--soft-white-dark-active) ">
-                                      Sort By
-                                    </p>
-
-                                    {sortOptions.map(option => (
-                                      <button
-                                        key={option.field}
-                                        type="button"
-                                        onClick={() => {
-                                          setSelectedSortField(option.field);
-                                        }}
-                                        className={`w-full flex items-center gap-3 px-3 py-2 rounded-md text-[14px] font-medium text-(--gray-dark-hover) ${selectedSortField === option.field
-                                          ? 'bg-[#E9EFF4]  font-medium'
-                                          : 'hover:bg-[#E9EFF4]'
-                                          }`}
-                                      >
-
-
-                                        <span className="w-4 shrink-0 text-(--blue-dark-normal)">
-                                          {selectedSortField === option.field ? '✓' : ''}
-                                        </span>
-
-                                        {option.label}
-                                      </button>
-                                    ))}
-                                  </div>
-
-                                  <div className="border-t border-(--white-light-hover) my-2" />
-
-                                  {/* Sort Direction */}
-                                  <div>
-                                    <p className="px-2 py-2 text-[12px] font-medium text-(--soft-white-dark-active) ">
-                                      Sort Direction
-                                    </p>
-
-                                    {directionOptions[selectedSortField].map(direction => (
-                                      <button
-                                        key={direction.value}
-                                        type="button"
-                                        onClick={() => {
-                                          setSortField(selectedSortField);
-                                          setSortDirection(direction.value);
-                                          setShowSortMenu(false);
-                                        }}
-                                        className={`w-full flex items-center gap-3 px-3 py-2 rounded-md text-[14px] font-medium text-[--gray-dark-hover] ${sortField === selectedSortField &&
-                                          sortDirection === direction.value
-                                          ? 'bg-[#E9EFF4]  font-medium'
-                                          : ' hover:bg-[#E9EFF4]'
-                                          }`}
-                                      >
-
-
-                                        <span className="w-4 shrink-0 text-(--blue-dark-normal)">
-                                          {sortField === selectedSortField &&
-                                            sortDirection === direction.value
-                                            ? '✓'
-                                            : ''}
-                                        </span>
-
-                                        {direction.label}
-                                      </button>
-                                    ))}
-                                  </div>
-
-                                </div>
-                              )}
-
-                            </div>
-                          </th>
-
-                        </tr>
-                      </thead>
-                      <tbody aria-hidden="true" className="h-2 block"></tbody>
-                      <tbody >
-                        {filteredPolicies.length > 0 ? (
-                          sortedPolicies.map((p) => (
-                            <tr
-                              key={p.id}
-                              className={`group transition-colors ${selectedPolicyIds.includes(p.id)
-                                ? 'bg-[#EBF5FB]'
-                                : 'hover:bg-(--blue-sky-light)'
-                                }`}
-                            >
-                              {/* Name */}
-                              <td className="px-4 py-4 border-b border-(--gray-light-hover) rounded-l-lg">
-                                <div className="flex items-center gap-3">
-                                  <DocumentIcon extension={getFileExtension(p.file_path)} />
-
-                                  <span className="text-[14px] font-medium text-(--gray-darker)">
-                                    {policyFilename(p)}
-                                  </span>
-                                </div>
-                              </td>
-
-                              {/* Owner */}
-                              <td className="hidden lg:table-cell border-b border-(--gray-light-hover)">
-                                <span className="text-[14px] text-(--gray-normal) ">
-                                  {p.uploaded_by_name || 'Admin'}
-                                </span>
-                              </td>
-
-                              {/* Date Modified */}
-                              <td className="hidden lg:table-cell border-b border-(--gray-light-hover)">
-                                <span className="text-[14px] text-(--gray-normal)">
-                                  {p.date_modified
-                                    ? fmtDate(p.date_modified)
-                                    : p.created_at
-                                      ? fmtDate(p.created_at)
-                                      : 'N/A'}
-                                </span>
-                              </td>
-
-                              {/* File Size */}
-                              <td className="hidden lg:table-cell px-4 py-4 border-b border-(--gray-light-hover)">
-                                <span className="text-[14px] text-(--gray-normal)">
-                                  {p.file_size || 'N/A'}
-                                </span>
-                              </td>
-
-                              {/* Actions */}
-                              <td className="px-4 py-4 border-b border-(--gray-light-hover) rounded-r-lg text-center">
-                                {selectedPolicyIds.includes(p.id) ? (
-                                  <button
-                                    type="button"
-                                    aria-label="Unselect file"
-                                    onClick={() => toggleSelectPolicy(p.id)}
-                                    className="p-1 rounded-md hover:bg-(--blue-dark-light) transition-colors cursor-pointer mx-auto block"
-                                  >
-                                    <img
-                                      src="/icons/square-check.svg"
-                                      alt="Selected"
-                                      className="w-5 h-5 mx-auto"
-                                    />
-                                  </button>
-                                ) : (
-                                  <div
-                                    ref={activeDropdown === p.id ? dropdownRef : null}
-                                    className="relative inline-block"
-                                  >
-                                    {/* Three dots button */}
-                                    <button
-                                      type="button"
-                                      aria-label={`Actions for ${p.title}`}
-                                      aria-expanded={activeDropdown === p.id}
-                                      onClick={(e) => {
-                                        const rect = e.currentTarget.getBoundingClientRect();
-
-                                        const spaceBelow = window.innerHeight - rect.bottom;
-                                        const dropdownHeight = 190;
-
-                                        setDropdownDirection(
-                                          spaceBelow < dropdownHeight ? 'up' : 'down'
-                                        );
-
-                                        setActiveDropdown(prev => prev === p.id ? null : p.id);
-                                      }}
-                                      className="p-1 rounded-md hover:bg-(--blue-dark-light) transition-colors"
-                                    >
-                                      <span
-                                        className="inline-block h-6 w-6 bg-(--gray-normal)"
-                                        style={{
-                                          WebkitMaskImage: 'url(/icons/dots-menu.svg)',
-                                          maskImage: 'url(/icons/dots-menu.svg)',
-                                          WebkitMaskRepeat: 'no-repeat',
-                                          maskRepeat: 'no-repeat',
-                                          WebkitMaskPosition: 'center',
-                                          maskPosition: 'center',
-                                          WebkitMaskSize: 'contain',
-                                          maskSize: 'contain',
-                                        }}
-                                      />
-                                    </button>
-
-                                    {/* Dropdown menu */}
-                                    {activeDropdown === p.id && (
-                                      <div className={`absolute right-0 w-[264px] bg-(--soft-white-light-active) border border-(--white-light-hover) rounded-lg z-[100] p-3 text-left shadow-lg ${dropdownDirection === 'up'
-                                        ? 'bottom-full mb-1'
-                                        : 'top-full mt-1'
-                                        }`}>
-                                        {/* {isAdmin && (
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              setActiveDropdown(null);
-                                              void togglePin(p);
-                                            }}
-                                            disabled={pinningId === p.id}
-                                            className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light) disabled:opacity-50"
-                                          >
-                                            <span aria-hidden="true">📌</span>
-                                            {pinningId === p.id ? 'Updating…' : p.is_pinned ? 'Unpin' : 'Pin to top'}
-                                          </button>
-                                        )} */}
-
-                                        {isAdmin && (
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              toggleSelectPolicy(p.id);
-                                              setActiveDropdown(null);
-                                            }}
-                                            className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
-                                          >
-                                            <img src="/icons/square-check.svg" alt="" className="w-4 h-4" />
-                                            Select
-                                          </button>
-                                        )}
-
-                                        {getFileExtension(p.file_path) === 'pdf' && (
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              previewPolicy(p);
-                                              setActiveDropdown(null);
-                                            }}
-                                            className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light) transition-colors"
-                                          >
-                                            <img src="/icons/eye.svg" alt="" className="w-4 h-4" />
-                                            Preview
-                                          </button>
-                                        )}
-
-                                        <button
-                                          type="button"
-                                          onClick={() => downloadPolicy(p)}
-                                          className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light) transition-colors"
-                                        >
-                                          <img src="/icons/download.svg" alt="" className="w-4 h-4" />
-                                          Download
-                                        </button>
-
-                                        {isAdmin && (
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              setActiveDropdown(null);
-                                              handleDelete(p);
-                                            }}
-                                            disabled={deletingId === p.id}
-                                            className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
-                                          >
-                                            <MaskIcon src="/icons/trash-2.svg" size={16} />
-                                            {deletingId === p.id ? 'Deleting…' : 'Delete'}
-                                          </button>
-                                        )}
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
-                              </td>
-                            </tr>
-                          ))
-                        ) : (
-                          <tr>
-                            <td
-                              colSpan={5}
-                              className="px-4 py-10 text-center text-sm text-(--gray-normal)"
-                            >
-                              No documents found.
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-
-                ) :
-                  (
-                    <div
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
-                        gap: 16,
-                        padding: 8,
-                        borderRadius: 12,
-                      }}
-                    >
-
-                      {folders.map((folder) => {
-                        const isOpen = openFolderId === folder.id;
-                        return (
-
-                          <div
-                            key={folder.id}
-                            ref={(el) => {
-                              folderDropdownRefs.current[folder.id] = el;
-                            }}
-                            onClick={() => {
-                              setActiveFolder(folder);
-                              setSearch('');
-                              setOpenFolderId(null);
-                            }}
-                            className=" relative overflow-hidden p-4  h-[284px] rounded-xl bg-(--soft-white-light) group cursor-pointer"
-
-                          >
+                      >
 
 
 
-                            <div className='relative '>
-                              {/* Top 3-dot Menu Icon */}
-                              <div className="absolute right-0  flex justify-end z-50">
-                                <button
-                                  type='button'
+                        <div className='relative '>
+                          {/* Top 3-dot Menu Icon */}
+                          <div className="absolute right-0  flex justify-end z-50">
+                            <button
+                              type='button'
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setOpenFolderId(isOpen ? null : folder.id);
+                              }}
+                            >                                  <MaskIcon src='icons/dots.svg' color='var(--soft-white-dark-active)' size={18} />
+                            </button>
+                          </div>
+
+                          {/* Folder dropdown menu */}
+                          {
+                            openFolderId === folder.id && (
+                              <div className='absolute bg-(--soft-white-light-active) w-[264px] right-0 top-5 flex flex-col p-3 rounded-lg border border-(--white-light-hover) z-50'>
+                                <div
+                                  role="button"
+                                  tabIndex={0}
+                                  className='p-2 rounded-lg flex gap-1 hover:bg-(--blue-dark-light) cursor-pointer'
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    setOpenFolderId(isOpen ? null : folder.id);
+
+                                    setActiveFolder(folder);
+                                    setSearch('');
+                                    setOpenFolderId(null);
                                   }}
-                                >                                  <MaskIcon src='icons/dots.svg' color='var(--soft-white-dark-active)' size={18} />
-                                </button>
-                              </div>
-
-                              {/* Folder dropdown menu */}
-                              {
-                                openFolderId === folder.id && (
-                                  <div className='absolute bg-(--soft-white-light-active) w-[264px] right-0 top-5 flex flex-col p-3 rounded-lg border border-(--white-light-hover) z-50'>
-                                    <div
-                                      role="button"
-                                      tabIndex={0}
-                                      className='p-2 rounded-lg flex gap-1 hover:bg-(--blue-dark-light) cursor-pointer'
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-
-                                        setActiveFolder(folder);
-                                        setSearch('');
-                                        setOpenFolderId(null);
-                                      }}
-                                    >
-                                      <MaskIcon src='/icons/folder-01.svg' size={20} color='var(--gray-dark-hover)' />
-                                      <span className='text-[14px] text-(--gray-dark-hover) font-medium'>
-                                        Open Folder
-                                      </span>
-                                    </div>
-
-                                    <button
-                                      type="button"
-                                      className='p-2 rounded-lg flex gap-1 hover:bg-(--blue-dark-light) w-full'
-                                      onClick={(event) => {
-                                        event.stopPropagation();
-                                        void downloadFolderFiles(folder);
-                                      }}
-                                    >
-                                      <MaskIcon src='/icons/download-01.svg' size={20} color='var(--gray-dark-hover)' />
-                                      <span className='text-[14px] text-(--gray-dark-hover) font-medium'>Download files in folder</span>
-                                    </button>
-
-                                    {isAdmin && (
-                                      <button
-                                        type="button"
-                                        className='p-2 rounded-lg flex gap-1 hover:bg-(--blue-dark-light) w-full disabled:opacity-50'
-                                        disabled={deletingFolderId === folder.id}
-                                        onClick={(event) => {
-                                          event.stopPropagation();
-                                          void handleDeleteFolder(folder);
-                                        }}
-                                      >
-                                        <MaskIcon src='/icons/trash-2.svg' size={20} color='var(--gray-dark-hover)' />
-                                        <span className='text-[14px] text-(--gray-dark-hover) font-medium'>
-                                          {deletingFolderId === folder.id ? 'Deleting…' : 'Delete Folder'}
-                                        </span>
-                                      </button>
-                                    )}
-
-                                  </div>
-                                )
-                              }
-
-                              {/* Stacked Documents Illustration */}
-                              <div className="relative h-44 flex items-center justify-center my-1 ">
-
-                                <div
-                                  className="absolute z-[1] top-6 left-4"
                                 >
-                                  <img src="/icons/file-bg-02.svg" height={'132px'} width={'113px'} alt="File" />
-                                </div>
-                                <div className='absolute w-[125px]  z-2 flex flex-col p-3 gap-3 -rotate-5 bg-(--soft-white-light-active) top-4 left-15' style={{ boxShadow: '0px 1px 4px 0px #0000001A' }}>
-
-                                  <div className='flex flex-wrap'>
-                                    <h1 className='text-[14px] text-center font-semibold'>{folder.name}</h1>
-                                  </div>
-                                  <img src="/icons/file-bg-01.svg" height={'132px'} width={'113px'} alt="" />
-                                </div>
-                                <div className='absolute p-0   z-1 top-11 left-30' >
-                                  <img src="/icons/file-bg-03.svg" height={'132px'} width={'113px'} alt="" className='' />
+                                  <MaskIcon src='/icons/folder-01.svg' size={20} color='var(--gray-dark-hover)' />
+                                  <span className='text-[14px] text-(--gray-dark-hover) font-medium'>
+                                    Open Folder
+                                  </span>
                                 </div>
 
-
-
-                              </div>
-
-                              {/* Folder Container / Bottom Section */}
-                              <div className="relative  h-[148px] overflow-hidden bottom-18 z-5 flex flex-col gap-2">
-                                <img src="/icons/folder-bg.svg" alt="" height={'148px'} />
-                                <div className="absolute  top-6 left-3 right-3 bottom-2 overflow-hidden flex flex-col gap-2">
-                                  <div className="flex h-17 flex-col gap-1 min-w-0">
-                                    <h3 className="text-[14px] font-semibold text-(--neutral-normal) break-words line-clamp-2 leading-5">
-                                      {folder.name}
-                                    </h3>
-
-                                    <p className="text-[11px] text-(--gray-dark) break-words line-clamp-3 leading-4">
-                                      {folder.description || 'No description provided.'}
-                                    </p>
-                                  </div>
-
-                                  {/* File Count & Arrow Action Button */}
-                                  <div className="flex  items-center justify-between  w-full">
-                                    <div className="flex items-baseline gap-1.5">
-                                      <span className="text-[32px] font-extrabold text-(--neutral-dark) tracking-tight">
-                                        {folder.fileCount ?? '0'}
-                                      </span>
-                                      <span className="text-[12px] font-medium text-(--gray-normal)">Files</span>
-                                    </div>
-                                    <div className='h-7 w-7 bg-(--gray-light-hover) flex justify-center items-center rounded-full'>
-                                      <MaskIcon src='/icons/chevron-right.svg' color='var(--neutral-normal)' size={16} />
-                                    </div>
-                                  </div>
-
-
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        )
-                      })
-                      }
-
-
-
-                      {filteredPolicies.map(p => {
-                        const ack = ackFor(p.id);
-                        const filename = policyFilename(p);
-                        const extension = getFileExtension(p.file_path);
-                        const isSelected = selectedPolicyIds?.includes(p.id);
-
-                        return (
-                          <article
-                            key={p.id}
-                            style={{
-                              position: 'relative',
-                              zIndex: 0,
-                              padding: 12,
-                              background: isSelected ? '#EBF5FB' : 'var(--white-light)',
-                              border: isSelected ? '1px solid #26759F' : '1px solid #E8EAEE',
-                              borderRadius: 14,
-                              transition: 'all 0.2s ease',
-                            }}
-                          >
-                            <div
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 8,
-                                height: 28,
-                                marginBottom: 10,
-                              }}
-                            >
-                              <DocumentIcon extension={extension} />
-                              <span
-                                title={filename}
-                                style={{
-                                  flex: 1,
-                                  minWidth: 0,
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap',
-                                  color: 'var(--gray-dark-active)',
-                                  fontSize: 13,
-                                  fontWeight: 500,
-                                }}
-                              >
-                                {filename}
-                              </span>
-
-                              {isSelected ? (
                                 <button
                                   type="button"
-                                  aria-label="Unselect file"
-                                  onClick={() => toggleSelectPolicy(p.id)}
-                                  style={{
-                                    width: 28,
-                                    height: 28,
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    border: 0,
-                                    borderRadius: 6,
-                                    background: 'transparent',
-                                    cursor: 'pointer',
+                                  className='p-2 rounded-lg flex gap-1 hover:bg-(--blue-dark-light) w-full'
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    void downloadFolderFiles(folder);
                                   }}
                                 >
-                                  {/* <img
+                                  <MaskIcon src='/icons/download-01.svg' size={20} color='var(--gray-dark-hover)' />
+                                  <span className='text-[14px] text-(--gray-dark-hover) font-medium'>Download files in folder</span>
+                                </button>
+
+                                {isAdmin && (
+                                  <button
+                                    type="button"
+                                    className='p-2 rounded-lg flex gap-1 hover:bg-(--blue-dark-light) w-full disabled:opacity-50'
+                                    disabled={deletingFolderId === folder.id}
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      void handleDeleteFolder(folder);
+                                    }}
+                                  >
+                                    <MaskIcon src='/icons/trash-2.svg' size={20} color='var(--gray-dark-hover)' />
+                                    <span className='text-[14px] text-(--gray-dark-hover) font-medium'>
+                                      {deletingFolderId === folder.id ? 'Deleting…' : 'Delete Folder'}
+                                    </span>
+                                  </button>
+                                )}
+
+                              </div>
+                            )
+                          }
+
+                          {/* Stacked Documents Illustration */}
+                          <div className="relative h-44 flex items-center justify-center my-1 ">
+
+                            <div
+                              className="absolute z-[1] top-6 left-4"
+                            >
+                              <img src="/icons/file-bg-02.svg" height={'132px'} width={'113px'} alt="File" />
+                            </div>
+                            <div className='absolute w-[125px]  z-2 flex flex-col p-3 gap-3 -rotate-5 bg-(--soft-white-light-active) top-4 left-15' style={{ boxShadow: '0px 1px 4px 0px #0000001A' }}>
+
+                              <div className='flex flex-wrap'>
+                                <h1 className='text-[14px] text-center font-semibold'>{folder.name}</h1>
+                              </div>
+                              <img src="/icons/file-bg-01.svg" height={'132px'} width={'113px'} alt="" />
+                            </div>
+                            <div className='absolute p-0   z-1 top-11 left-30' >
+                              <img src="/icons/file-bg-03.svg" height={'132px'} width={'113px'} alt="" className='' />
+                            </div>
+
+
+
+                          </div>
+
+                          {/* Folder Container / Bottom Section */}
+                          <div className="relative  h-[148px] overflow-hidden bottom-18 z-5 flex flex-col gap-2">
+                            <img src="/icons/folder-bg.svg" alt="" height={'148px'} />
+                            <div className="absolute  top-6 left-3 right-3 bottom-2 overflow-hidden flex flex-col gap-2">
+                              <div className="flex h-17 flex-col gap-1 min-w-0">
+                                <h3 className="text-[14px] font-semibold text-(--neutral-normal) break-words line-clamp-2 leading-5">
+                                  {folder.name}
+                                </h3>
+
+                                <p className="text-[11px] text-(--gray-dark) break-words line-clamp-3 leading-4">
+                                  {folder.description || 'No description provided.'}
+                                </p>
+                              </div>
+
+                              {/* File Count & Arrow Action Button */}
+                              <div className="flex  items-center justify-between  w-full">
+                                <div className="flex items-baseline gap-1.5">
+                                  <span className="text-[32px] font-extrabold text-(--neutral-dark) tracking-tight">
+                                    {folder.fileCount ?? '0'}
+                                  </span>
+                                  <span className="text-[12px] font-medium text-(--gray-normal)">Files</span>
+                                </div>
+                                <div className='h-7 w-7 bg-(--gray-light-hover) flex justify-center items-center rounded-full'>
+                                  <MaskIcon src='/icons/chevron-right.svg' color='var(--neutral-normal)' size={16} />
+                                </div>
+                              </div>
+
+
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })
+                  }
+
+
+
+                  {filteredPolicies.map(p => {
+                    const ack = ackFor(p.id);
+                    const filename = policyFilename(p);
+                    const extension = getFileExtension(p.file_path);
+                    const isSelected = selectedPolicyIds?.includes(p.id);
+
+                    return (
+                      <article
+                        key={p.id}
+                        style={{
+                          position: 'relative',
+                          zIndex: 0,
+                          padding: 12,
+                          background: isSelected ? '#EBF5FB' : 'var(--white-light)',
+                          border: isSelected ? '1px solid #26759F' : '1px solid #E8EAEE',
+                          borderRadius: 14,
+                          transition: 'all 0.2s ease',
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            height: 28,
+                            marginBottom: 10,
+                          }}
+                        >
+                          <DocumentIcon extension={extension} />
+                          <span
+                            title={filename}
+                            style={{
+                              flex: 1,
+                              minWidth: 0,
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                              color: 'var(--gray-dark-active)',
+                              fontSize: 13,
+                              fontWeight: 500,
+                            }}
+                          >
+                            {filename}
+                          </span>
+
+                          {isSelected ? (
+                            <button
+                              type="button"
+                              aria-label="Unselect file"
+                              onClick={() => toggleSelectPolicy(p.id)}
+                              style={{
+                                width: 28,
+                                height: 28,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                border: 0,
+                                borderRadius: 6,
+                                background: 'transparent',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {/* <img
                                   src="/icons/square-check.svg"
                                   alt="Selected"
                                   style={{ width: 20, height: 20 }}
                                 /> */}
-                                  <input type="checkbox" checked />
-                                </button>
-                              ) : (
-                                <div
-                                  ref={activeDropdown === p.id ? dropdownRef : null}
-                                  style={{ position: 'relative', flexShrink: 0 }}
-                                >
-                                  <button
-                                    type="button"
-                                    aria-label={`Actions for ${p.title}`}
-                                    aria-expanded={activeDropdown === p.id}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setActiveDropdown(prev => prev === p.id ? null : p.id);
-                                    }}
-                                    style={{
-                                      width: 28,
-                                      height: 28,
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'center',
-                                      border: 0,
-                                      borderRadius: 6,
-                                      background: 'transparent',
-                                      cursor: 'pointer',
-                                    }}
-                                  >
-                                    <span
-                                      className="inline-block h-6 w-6 bg-(--gray-normal)"
-                                      style={{
-                                        WebkitMaskImage: 'url(/icons/dots-menu.svg)',
-                                        maskImage: 'url(/icons/dots-menu.svg)',
-                                        WebkitMaskRepeat: 'no-repeat',
-                                        maskRepeat: 'no-repeat',
-                                        WebkitMaskPosition: 'center',
-                                        maskPosition: 'center',
-                                        WebkitMaskSize: 'contain',
-                                        maskSize: 'contain',
-                                      }}
-                                    />
-                                  </button>
+                              <input type="checkbox" checked />
+                            </button>
+                          ) : (
+                            <div
+                              ref={activeDropdown === p.id ? dropdownRef : null}
+                              style={{ position: 'relative', flexShrink: 0 }}
+                            >
+                              <button
+                                type="button"
+                                aria-label={`Actions for ${p.title}`}
+                                aria-expanded={activeDropdown === p.id}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActiveDropdown(prev => prev === p.id ? null : p.id);
+                                }}
+                                style={{
+                                  width: 28,
+                                  height: 28,
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  border: 0,
+                                  borderRadius: 6,
+                                  background: 'transparent',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                <span
+                                  className="inline-block h-6 w-6 bg-(--gray-normal)"
+                                  style={{
+                                    WebkitMaskImage: 'url(/icons/dots-menu.svg)',
+                                    maskImage: 'url(/icons/dots-menu.svg)',
+                                    WebkitMaskRepeat: 'no-repeat',
+                                    maskRepeat: 'no-repeat',
+                                    WebkitMaskPosition: 'center',
+                                    maskPosition: 'center',
+                                    WebkitMaskSize: 'contain',
+                                    maskSize: 'contain',
+                                  }}
+                                />
+                              </button>
 
-                                  {activeDropdown === p.id && (
-                                    <div
-                                      className="absolute right-0 top-full mt-1 w-[220px] bg-(--soft-white-light-active) border border-(--white-light-hover) rounded-lg z-[100] p-2 text-left shadow-lg"
-                                      onClick={(e) => e.stopPropagation()}
-                                    >
-                                      {/* {isAdmin && !activeFolder && (
+                              {activeDropdown === p.id && (
+                                <div
+                                  className="absolute right-0 top-full mt-1 w-[220px] bg-(--soft-white-light-active) border border-(--white-light-hover) rounded-lg z-[100] p-2 text-left shadow-lg"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  {/* {isAdmin && !activeFolder && (
                                         <button
                                           type="button"
                                           onClick={() => {
@@ -1723,102 +1655,102 @@ export default function PolicyDocuments({
                                         </button>
                                       )} */}
 
-                                      {isAdmin && !activeFolder && (
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            toggleSelectPolicy(p.id);
-                                            setActiveDropdown(null);
-                                          }}
-                                          className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
-                                        >
-                                          <img src="/icons/square-check.svg" alt="" className="w-5 h-5" />
-                                          Select
-                                        </button>
-                                      )}
+                                  {isAdmin && !activeFolder && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        toggleSelectPolicy(p.id);
+                                        setActiveDropdown(null);
+                                      }}
+                                      className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
+                                    >
+                                      <img src="/icons/square-check.svg" alt="" className="w-5 h-5" />
+                                      Select
+                                    </button>
+                                  )}
 
-                                      {extension === 'pdf' && (
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            previewPolicy(p);
-                                            setActiveDropdown(null);
-                                          }}
-                                          className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
-                                        >
-                                          <img src="/icons/eye.svg" alt="" className="w-5 h-5" />
-                                          Preview
-                                        </button>
-                                      )}
+                                  {extension === 'pdf' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        previewPolicy(p);
+                                        setActiveDropdown(null);
+                                      }}
+                                      className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
+                                    >
+                                      <img src="/icons/eye.svg" alt="" className="w-5 h-5" />
+                                      Preview
+                                    </button>
+                                  )}
 
-                                      <button
-                                        type="button"
-                                        onClick={() => downloadPolicy(p)}
-                                        className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
-                                      >
-                                        <img src="/icons/download.svg" alt="" className="w-5 h-5" />
-                                        Download
-                                      </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => downloadPolicy(p)}
+                                    className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
+                                  >
+                                    <img src="/icons/download.svg" alt="" className="w-5 h-5" />
+                                    Download
+                                  </button>
 
-                                      {isAdmin && (
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setActiveDropdown(null);
-                                            handleDelete(p);
-                                          }}
-                                          disabled={deletingId === p.id}
-                                          className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
-                                        >
-                                          <MaskIcon src="/icons/trash-2.svg" size={20} />
-                                          {deletingId === p.id ? 'Deleting…' : 'Delete'}
-                                        </button>
-                                      )}
-                                    </div>
+                                  {isAdmin && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setActiveDropdown(null);
+                                        handleDelete(p);
+                                      }}
+                                      disabled={deletingId === p.id}
+                                      className="flex items-center gap-3 w-full p-2 rounded-lg text-[14px] font-medium text-(--gray-dark-hover) hover:bg-(--blue-dark-light)"
+                                    >
+                                      <MaskIcon src="/icons/trash-2.svg" size={20} />
+                                      {deletingId === p.id ? 'Deleting…' : 'Delete'}
+                                    </button>
                                   )}
                                 </div>
                               )}
                             </div>
+                          )}
+                        </div>
 
-                            <div
-                              style={{
-                                position: 'relative',
-                                height: 218,
-                                overflow: 'hidden',
-                                border: '1px solid #E7EDF3',
-                                borderRadius: 8,
-                                background: 'var(--white-light)',
-                              }}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => extension === 'pdf' ? previewPolicy(p) : downloadPolicy(p)}
-                                disabled={extension === 'pdf' && previewLoading}
-                                aria-label={`${extension === 'pdf' ? 'Preview' : 'Download'} ${filename}`}
-                                style={{
-                                  width: '100%',
-                                  height: '100%',
-                                  padding: 0,
-                                  border: 0,
-                                  background: 'transparent',
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                {thumbnailUrls[p.id] ? (
-                                  <PdfThumbnail url={thumbnailUrls[p.id]} />
-                                ) : (
-                                  <div className='flex justify-center items-center'>
-                                    <DocumentIcon extension={extension} />
-                                  </div>
-                                )}
-                              </button>
+                        <div
+                          style={{
+                            position: 'relative',
+                            height: 218,
+                            overflow: 'hidden',
+                            border: '1px solid #E7EDF3',
+                            borderRadius: 8,
+                            background: 'var(--white-light)',
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => extension === 'pdf' ? previewPolicy(p) : downloadPolicy(p)}
+                            disabled={extension === 'pdf' && previewLoading}
+                            aria-label={`${extension === 'pdf' ? 'Preview' : 'Download'} ${filename}`}
+                            style={{
+                              width: '100%',
+                              height: '100%',
+                              padding: 0,
+                              border: 0,
+                              background: 'transparent',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {thumbnailUrls[p.id] ? (
+                              <PdfThumbnail url={thumbnailUrls[p.id]} />
+                            ) : (
+                              <div className='flex justify-center items-center'>
+                                <DocumentIcon extension={extension} />
+                              </div>
+                            )}
+                          </button>
 
-                            </div>
-                          </article>
-                        );
-                      })}
-                    </div>
-                  )
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )
               }
             </>
 
@@ -1884,12 +1816,15 @@ export default function PolicyDocuments({
                 <span> documents selected</span>
               </div>
               <div className='flex gap-1 items-center'>
-                <Button variant='text' size='xs' leftIcon={<MaskIcon src='/icons/folder-01.svg' size={14} />} onClick={(e) => setShowCreateFolder(true)}>Create Folder</Button>
+                <button
+                  className='flex items-center gap-1 text-[12px] font-medium text-(--blue-dark-darker) hover:text-(--blue-sky)'
+                  onClick={(e) => setShowCreateFolder(true)} >
+                  <MaskIcon src='/icons/folder-01.svg' size={14} /> Create Folder</button>
 
                 <span className='border-r border-(--soft-white-dark-hover) h-4'></span>
 
-                <Button variant='text' size='xs' leftIcon={<MaskIcon src='/icons/cross-outline.svg' size={14} />} onClick={() => setSelectedPolicyIds([])}
-                >Cancel</Button>
+                <button className='flex items-center gap-1 text-[12px] font-medium text-(--blue-dark-darker) hover:text-(--blue-sky) ' onClick={() => setSelectedPolicyIds([])}
+                > <MaskIcon src='/icons/cross-outline.svg' size={14} /> Cancel</button>
               </div>
 
             </div>

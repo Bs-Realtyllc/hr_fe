@@ -7,6 +7,7 @@ import { formatTimeNepal } from "@/lib/datetime";
 import LocationLink from "@/components/ui/LocationLink";
 import DiaryModal from "@/components/profile/DiaryModal";
 import MaskIcon from "@/components/ui/MaskIcon";
+import { Table, type TableColumn } from "@/components/ui/Table";
 
 
 interface PauseRecord {
@@ -201,6 +202,7 @@ export default function AttendancePage() {
 
     try {
       const res: any = await api.get(`/clock/attendance?${params}`);
+      console.log('Attendance', res.data)
       setRecords(res.data);
       setPagination(res.pagination);
     } finally {
@@ -216,7 +218,7 @@ export default function AttendancePage() {
   // same cadence as ActiveTab's own roster poll.
   useEffect(() => {
     const id = setInterval(() => {
-      fetchAttendance(true).catch(() => {});
+      fetchAttendance(true).catch(() => { });
     }, 30000);
     return () => clearInterval(id);
   }, [fetchAttendance]);
@@ -228,7 +230,7 @@ export default function AttendancePage() {
     const socket = connectSocket();
     if (!socket) return;
     socket.on('clock:sync', () => {
-      fetchAttendance(true).catch(() => {});
+      fetchAttendance(true).catch(() => { });
     });
     return () => {
       socket.disconnect();
@@ -246,6 +248,76 @@ export default function AttendancePage() {
     setEndDate("");
     setPage(1);
   };
+
+  const attendanceColumns: TableColumn<AttendanceRecord>[] = [
+    {
+      key: 'name',
+      title: 'Employee',
+      render: (r) => (
+        <span className="attendance-name-cell">{r.name}</span>
+      ),
+    },
+    {
+      key: 'clockDate',
+      title: 'Date',
+      render: (r) => formatDate(r.clockDate),
+    },
+    {
+      key: 'clockIn',
+      title: 'Clock In',
+      render: (r) => (
+        <div className="flex items-center gap-2">
+          <PauseExpandButton
+            r={r}
+            expanded={expandedPauses.has(r.clockId)}
+            onToggle={() => togglePauses(r.clockId)}
+          />
+          <ClockIn r={r} />
+        </div>
+      ),
+    },
+    {
+      key: 'clockOut',
+      title: 'Clock Out',
+      render: (r) => <ClockOut r={r} />,
+    },
+    {
+      key: 'pauses',
+      title: 'Pauses',
+      render: (r) => (
+        <Pauses
+          r={r}
+          expanded={expandedPauses.has(r.clockId)}
+        />
+      ),
+    },
+    {
+      key: 'source',
+      title: 'Source',
+      render: (r) => (
+        <Source
+          r={r}
+          onOpen={() =>
+            setDiaryTarget({
+              employeeId: r.employeeId,
+              name: r.name,
+              date: r.clockDate,
+              clockId: r.clockId,
+            })
+          }
+        />
+      ),
+    },
+    {
+      key: 'totalClockInDuration',
+      title: 'Total',
+      render: (r) => (
+        <span className="attendance-total-cell">
+          {formatDuration(r.totalClockInDuration)}
+        </span>
+      ),
+    },
+  ];
 
   return (
     <div className="attendance-page">
@@ -299,43 +371,13 @@ export default function AttendancePage() {
 
       <div className="card">
         <div className="table-wrap">
-        <table className="attendance-table">
-          <thead>
-            <tr>
-              <th>Employee</th>
-              <th>Date</th>
-              <th className="attendance-clockin-header">Clock In</th>
-              <th className="attendance-clockout-header">Clock Out</th>
-              <th className="attendance-pause-header">Pauses</th>
-              <th className="attendance-source-header">Source</th>
-              <th className="attendance-total-header">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading && (
-              <tr><td colSpan={7} className="attendance-empty">Loading…</td></tr>
-            )}
-
-            {!loading && records.length === 0 && (
-              <tr><td colSpan={7} className="attendance-empty">No attendance records match these filters.</td></tr>
-            )}
-
-            {!loading && records.map((r) => (
-              <tr key={r.clockId}>
-                <td className="attendance-name-cell">{r.name}</td>
-                <td>{formatDate(r.clockDate)}</td>
-                <td>
-                  <PauseExpandButton r={r} expanded={expandedPauses.has(r.clockId)} onToggle={() => togglePauses(r.clockId)} />
-                  <ClockIn r={r} />
-                </td>
-                <td><ClockOut r={r} /></td>
-                <td><Pauses r={r} expanded={expandedPauses.has(r.clockId)} /></td>
-                <td><Source r={r} onOpen={() => setDiaryTarget({ employeeId: r.employeeId, name: r.name, date: r.clockDate, clockId: r.clockId })} /></td>
-                <td className="attendance-total-cell">{formatDuration(r.totalClockInDuration)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+          <Table<AttendanceRecord>
+            columns={attendanceColumns}
+            data={records}
+            rowKey="clockId"
+            loading={loading}
+            emptyMessage="No attendance records match these filters."
+          />
         </div>
 
         {/* Small-screen replacement for the table above (see .row-cards in table.css). */}

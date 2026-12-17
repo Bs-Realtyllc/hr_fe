@@ -7,6 +7,7 @@ import { nepalTodayString, formatTimeNepal } from '@/lib/datetime';
 import PillTabs from '@/components/ui/PillTabs';
 import Button from '@/components/ui/Button/Button';
 import { showToast } from '@/lib/toast';
+import { Table, TableColumn } from '@/components/ui/Table';
 
 type RequestType = 'planned' | 'worked';
 
@@ -256,7 +257,7 @@ export default function OvertimePage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editForm, setEditForm] = useState(BLANK_EDIT_FORM);
 
-  const loadAll = () => api.get<OvertimeRequest[]>('/overtime').then(setAllRequests).catch(() => {showToast('error','Failed to load overtime')});
+  const loadAll = () => api.get<OvertimeRequest[]>('/overtime').then(setAllRequests).catch(() => { showToast('error', 'Failed to load overtime') });
 
   const load = () => {
     api.get<OvertimeRequest[]>(`/overtime${filter !== 'all' ? `?status=${filter}` : ''}`).then(setRequests).catch(() => { });
@@ -422,11 +423,11 @@ export default function OvertimePage() {
     }
   };
   const reject = async (id: number) => {
-    try{
+    try {
       await api.put(`/overtime/${id}/reject`, {});
       load();
-      showToast('success','Overtime Rejected')
-    }catch(err){
+      showToast('success', 'Overtime Rejected')
+    } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'Reject failed')
     }
   };
@@ -497,6 +498,77 @@ export default function OvertimePage() {
     );
   };
 
+  const columns: TableColumn<OvertimeRequest>[] = [
+    {
+      key: 'employee_name',
+      title: 'Employee',
+      render: (o) => (
+        <div>
+          <div className="cell-title">{o.employee_name}</div>
+          <div className="cell-subtitle">{o.designation}</div>
+        </div>
+      ),
+    },
+    {
+      key: 'request_type',
+      title: 'Type',
+      render: (o) => <TypeInfo o={o} />,
+    },
+    {
+      key: 'project_name',
+      title: 'Project',
+      render: (o) => (
+        <span className="text-sm">
+          {o.project_name || (
+            <span className="text-muted">General duties</span>
+          )}
+        </span>
+      ),
+    },
+    {
+      key: 'work_date',
+      title: 'Date',
+      render: (o) => (
+        <span className="text-sm">
+          {new Date(o.work_date).toLocaleDateString()}
+        </span>
+      ),
+    },
+    {
+      key: 'hours',
+      title: 'Hours',
+      render: (o) => <HoursInfo o={o} />,
+    },
+    {
+      key: 'reason',
+      title: 'Reason',
+      render: (o) => (
+        <div className="truncate text-sm" style={{ maxWidth: 200 }}>
+          {o.reason}
+        </div>
+      ),
+    },
+    {
+      key: 'status',
+      title: 'Status',
+      render: (o) => <StatusInfo o={o} />,
+    },
+    {
+      key: 'amount',
+      title: 'Pay (150%)',
+      render: (o) => <PayInfo o={o} />,
+    },
+    {
+      key: 'id',
+      title: 'Actions',
+      render: (o) => (
+        <div className="flex gap-2" style={{ flexWrap: 'wrap' }}>
+          {renderActions(o)}
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div>
       <div className="page-header">
@@ -549,36 +621,12 @@ export default function OvertimePage() {
       ) : (
         <div className="card">
           <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Employee</th><th>Type</th><th>Project</th><th>Date</th><th>Hours</th>
-                  <th>Reason</th><th>Status</th><th>Pay (150%)</th><th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {requests.map(o => (
-                  <tr key={o.id}>
-                    <td>
-                      <div className="cell-title">{o.employee_name}</div>
-                      <div className="cell-subtitle">{o.designation}</div>
-                    </td>
-                    <td><TypeInfo o={o} /></td>
-                    <td className="text-sm">{o.project_name || <span className="text-muted">General duties</span>}</td>
-                    <td className="text-sm">{new Date(o.work_date).toLocaleDateString()}</td>
-                    <td><HoursInfo o={o} /></td>
-                    <td style={{ maxWidth: 200 }}><div className="truncate text-sm">{o.reason}</div></td>
-                    <td><StatusInfo o={o} /></td>
-                    <td><PayInfo o={o} /></td>
-                    <td>
-                      <div className="flex gap-2" style={{ flexWrap: 'wrap' }}>
-                        {renderActions(o)}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <Table<OvertimeRequest>
+              columns={columns}
+              data={requests}
+              rowKey="id"
+              emptyMessage="No overtime requests found."
+            />
           </div>
 
           {/* Small-screen replacement for the table above (see .row-cards in table.css). */}
