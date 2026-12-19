@@ -16,12 +16,12 @@ export default function ProfileTipsSidebar() {
       </div>
 
       <div className='p-4 flex flex-col gap-3 bg-(--info-light-hover) rounded-lg'>
-        <h1 className='text-[12px] font-semibold text-(--info-normal)'>PROFILE & SECURITY</h1>
+        <h1 className='text-[12px] font-semibold text-(--info-normal)'>EMPLOYEE RESOURCES</h1>
         <div className='flex flex-col gap-1'>
-          <h1 className='text-[16px] font-semibold text-(--gray-darker)'>Keep your profile up to date</h1>
-          <p className='text-[14px] text-(--gray-dark-hover) font-medium'>Review your personal details and emergency contact informationto keep your employee record accurate</p>
+          <h1 className='text-[16px] font-semibold text-(--gray-darker)'>Everything you need to know</h1>
+          <p className='text-[14px] text-(--gray-dark-hover) font-medium'>Explore company policies, handbooks, and important workplace guidelines.</p>
         </div>
-        <Button size='small' onClick={() => router.push('/resources')}>Explore Resources</Button>
+        <Button size='xs' onClick={() => router.push('/resources')}>Explore Resources</Button>
       </div>
     </div>
   );

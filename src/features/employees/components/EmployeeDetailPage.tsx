@@ -7,6 +7,7 @@ import { useAcknowledgements } from '../hooks/useAcknowledgements';
 import EmployeeSummaryCard from './EmployeeSummaryCard';
 import SignedDocumentsCard, { type PdfPreview } from './SignedDocumentsCard';
 import EmployeeProjectsCard from './EmployeeProjectsCard';
+import InternshipCard from './InternshipCard';
 import PdfPreviewModal from './PdfPreviewModal';
 
 export default function EmployeeDetailPage() {
@@ -29,6 +30,9 @@ export default function EmployeeDetailPage() {
       </button>
 
       <EmployeeSummaryCard employee={employee} />
+
+      {/* ── Internship (admin only; interns, or anyone who has internship details) ── */}
+      {isAdmin && (employee.role === 'intern' || employee.internship_status) && <InternshipCard employee={employee} />}
 
       {/* ── Documents (admin only) ──────────────────────────────────────── */}
       {isAdmin && <SignedDocumentsCard employee={employee} ackState={ackState} setPreviewFor={setPreviewFor} />}

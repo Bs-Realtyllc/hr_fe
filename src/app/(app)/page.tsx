@@ -19,6 +19,7 @@ import { useAppDispatch, useAppSelector } from '@/store/hooks';
 // import { toast } from 'react-toastify';
 import { showToast } from '@/lib/toast';
 import PageHeader from '@/components/layout/PageHeader';
+import { Table, TableColumn } from '@/components/ui/Table';
 
 /* ─────────────────────────────── helpers ──────────────────────────────── */
 
@@ -342,6 +343,46 @@ export default function DashboardPage() {
     setShowPptPopup(false);
   };
 
+  const EmployeeColumns: TableColumn<RecentEmployee>[] = [
+    {
+      key: 'name',
+      title: 'Name',
+      render: (employee) => (
+        <div className="flex items-center gap-3">
+          <div className="avatar avatar-sm">
+            {initials(employee.name)}
+          </div>
+          <div>
+            <div className="cell-title">{employee.name}</div>
+            <div className="cell-subtitle">{employee.email}</div>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'designation',
+      title: 'Designation',
+      render: (employee) => employee.designation || '—',
+
+    },
+    {
+      key: 'department',
+      title: 'Department',
+      render: (employee) => employee.department || '—',
+
+    },
+    {
+      key: 'start_date',
+      title: 'Joined',
+      render: (employee) =>
+        new Date(employee.start_date).toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        }),
+    },
+  ]
+
   return (
     <div  >
       <div >
@@ -611,42 +652,13 @@ export default function DashboardPage() {
             ) : (
               <>
                 <div className="table-wrap" style={{ padding: "16px 24px 24px" }}>
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Name</th>
-                        <th>Designation</th>
-                        <th>Department</th>
-                        <th>Joined</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {recentEmployees.map((e) => (
-                        <tr key={e.id}>
-                          <td>
-                            <div className="flex items-center gap-3">
-                              <div className="avatar avatar-sm">
-                                {initials(e.name)}
-                              </div>
-                              <div>
-                                <div className="cell-title">{e.name}</div>
-                                <div className="cell-subtitle">{e.email}</div>
-                              </div>
-                            </div>
-                          </td>
-                          <td>{e.designation}</td>
-                          <td>{e.department}</td>
-                          <td>
-                            {new Date(e.start_date).toLocaleDateString("en-US", {
-                              month: "short",
-                              day: "numeric",
-                              year: "numeric",
-                            })}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <Table<RecentEmployee>
+                    columns={EmployeeColumns}
+                    data={recentEmployees}
+                    rowKey="id"
+                    emptyMessage="No documents found."
+                  />
+
                 </div>
 
                 <div className="row-cards" style={{ padding: "16px 24px 24px" }}>

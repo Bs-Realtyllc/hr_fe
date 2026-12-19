@@ -5,10 +5,12 @@ import Link from 'next/link';
 import { employeesApi } from '@/lib/queries/employees';
 import { BACKEND_URL } from '@/config/env';
 import type { Role } from '@/types';
-import { io, Socket } from 'socket.io-client';
+import type { Socket } from 'socket.io-client';
 import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
+import { connectSocket } from '@/lib/socket';
 import { getToken } from '@/lib/auth';
+import { showToast } from '@/lib/toast';
 import { VoiceRoom } from './_components/VoiceRoom';
 import { CreateChannelModal } from './_components/CreateChannelModal';
 import { NewDmModal } from './_components/NewDmModal';
@@ -35,7 +37,8 @@ interface Category    { id: number; name: string; position: number; }
 interface Channel     { id: string; type: ChannelType; name: string; category_id: number | null; description?: string; required_role?: UserRole; is_private?: boolean; member_role?: MemberRole | null; unread?: number; mentioned?: boolean; }
 interface Member      { id: string; name: string; designation: string; status: UserStatus; }
 interface Reaction    { emoji: string; users: string[]; }
-interface ChatMessage { id: string; channelId: string; userId: string; userName: string; userDesignation: string; content: string; timestamp: Date; edited?: boolean; reactions: Reaction[]; isPinned?: boolean; isLocal?: boolean; isSending?: boolean; sendFailed?: boolean; replyToId?: string; replyToContent?: string; replyToAuthor?: string; }
+interface Attachment  { objectKey: string; fileName: string; mimeType: string; fileSize: number; url: string; }
+interface ChatMessage { id: string; channelId: string; userId: string; userName: string; userDesignation: string; content: string; timestamp: Date; edited?: boolean; reactions: Reaction[]; attachments: Attachment[]; isPinned?: boolean; isLocal?: boolean; isSending?: boolean; sendFailed?: boolean; replyToId?: string; replyToContent?: string; replyToAuthor?: string; }
 interface DirectMessage { userId: string; userName: string; userDesignation: string; status: UserStatus; unread?: number; }
 interface VoiceToken  { token: string; url: string; room: string; }
 
@@ -49,11 +52,19 @@ const ROLE_RANK: Record<UserRole, number>   = { admin: 4, lead: 3, employee: 2, 
 function mapApiChannel(ch: any): Channel {
   return { id: String(ch.id), type: ch.type, name: ch.name, category_id: ch.category_id ?? null, description: ch.description ?? undefined, required_role: ch.required_role ?? 'intern', is_private: Boolean(ch.is_private), member_role: ch.member_role ?? null };
 }
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+function mapApiAttachments(raw: any): Attachment[] {
+  return (raw ?? []).map((a: any) => ({ objectKey: a.object_key, fileName: a.file_name, mimeType: a.mime_type, fileSize: a.file_size, url: a.url }));
+}
 function mapApiMessage(m: any): ChatMessage {
-  return { id: String(m.id), channelId: String(m.channel_id), userId: String(m.employee_id), userName: m.author_name ?? 'Unknown', userDesignation: m.author_designation ?? '', content: m.content, timestamp: new Date(m.created_at), edited: Boolean(m.is_edited), isPinned: Boolean(m.is_pinned), reactions: (m.reactions ?? []).map((r: any) => ({ emoji: r.emoji, users: (r.users ?? []).map(String) })), replyToId: m.reply_to_id ? String(m.reply_to_id) : undefined, replyToContent: m.reply_to_content, replyToAuthor: m.reply_to_author };
+  return { id: String(m.id), channelId: String(m.channel_id), userId: String(m.employee_id), userName: m.author_name ?? 'Unknown', userDesignation: m.author_designation ?? '', content: m.content, timestamp: new Date(m.created_at), edited: Boolean(m.is_edited), isPinned: Boolean(m.is_pinned), reactions: (m.reactions ?? []).map((r: any) => ({ emoji: r.emoji, users: (r.users ?? []).map(String) })), attachments: mapApiAttachments(m.attachments), replyToId: m.reply_to_id ? String(m.reply_to_id) : undefined, replyToContent: m.reply_to_content, replyToAuthor: m.reply_to_author };
 }
 function mapApiDm(m: any, dmCh: string): ChatMessage {
-  return { id: String(m.id), channelId: dmCh, userId: String(m.from_employee_id), userName: m.author_name ?? 'Unknown', userDesignation: '', content: m.content, timestamp: new Date(m.created_at), edited: Boolean(m.is_edited), reactions: [] };
+  return { id: String(m.id), channelId: dmCh, userId: String(m.from_employee_id), userName: m.author_name ?? 'Unknown', userDesignation: '', content: m.content, timestamp: new Date(m.created_at), edited: Boolean(m.is_edited), reactions: [], attachments: mapApiAttachments(m.attachments) };
 }
 
 const ROLE_LABEL: Record<string, string> = { admin: 'Admin', lead: 'Team Lead', employee: 'Employee', intern: 'Intern' };
@@ -100,7 +111,15 @@ function AudioMessage({ src: initialSrc, duration }: { src: string; duration: nu
     <div className="mt-1 flex w-fit max-w-full items-center gap-2.5 rounded-lg border border-[#1e1f22] bg-[#2b2d31] px-3 py-2">
       <span className="text-lg">🎙️</span>
       {failed
-        ? <span className="text-sm text-[#949ba4]">Audio unavailable</span>
+        ? (
+          <span className="flex items-center gap-2 text-sm text-[#949ba4]">
+            Audio unavailable
+            <button
+              className="rounded px-2 py-0.5 text-xs font-medium text-[#5865f2] hover:underline"
+              onClick={() => { retriedRef.current = false; setFailed(false); setSrc(initialSrc); }}
+            >Retry</button>
+          </span>
+        )
         : <audio controls src={src} onError={handleError} className="h-9 min-w-0 max-w-[300px] [color-scheme:dark]" preload="metadata" />}
       <span className="shrink-0 text-xs tabular-nums text-[#949ba4]">{mins}:{secs}</span>
     </div>
@@ -139,6 +158,30 @@ function renderContent(content: string, me: string) {
   }
   if (last < content.length) parts.push(<span key={i++}>{content.slice(last)}</span>);
   return <>{parts}</>;
+}
+
+function AttachmentList({ attachments, sending }: { attachments: Attachment[]; sending?: boolean }) {
+  if (attachments.length === 0) return null;
+  return (
+    <div className="mt-1 flex flex-col gap-1.5">
+      {attachments.map((a, i) => a.mimeType.startsWith('image/') ? (
+        <a key={i} href={a.url} target="_blank" rel="noopener noreferrer"
+          className={cn('block max-h-80 min-h-[120px] w-fit max-w-full overflow-hidden rounded-lg bg-[#2b2d31]', sending && 'opacity-60')}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- MinIO-proxied signed URL, not a Next-optimizable static asset.
+              min-h above reserves space before this loads — otherwise the row's height jumps once it does, shoving every
+              message below it (and their avatar/name) down mid-scroll. */}
+          <img src={a.url} alt={a.fileName} className="max-h-80 max-w-full rounded-lg object-contain" />
+        </a>
+      ) : (
+        <a key={i} href={a.url} target="_blank" rel="noopener noreferrer"
+          className={cn('flex max-w-[320px] items-center gap-2 rounded-lg bg-[#2b2d31] px-3 py-2 text-sm text-[#dbdee1] hover:bg-[#35373c]', sending && 'opacity-60')}>
+          <Icon src="/icons/paperclip.svg" className="size-4 shrink-0 opacity-70" />
+          <span className="truncate">{a.fileName}</span>
+          <span className="shrink-0 text-xs text-[#949ba4]">{formatFileSize(a.fileSize)}</span>
+        </a>
+      ))}
+    </div>
+  );
 }
 
 /* ─────────────────────────── Main ────────────────────────── */
@@ -195,6 +238,20 @@ export default function InboxClient() {
   const [showCreateChannel, setShowCreateChannel] = useState(false);
   const [showNewDm, setShowNewDm]                 = useState(false);
   const [showAudioRecorder, setShowAudioRecorder] = useState(false);
+  const [pendingFile, setPendingFile]             = useState<File | null>(null);
+  const [uploadingFile, setUploadingFile]         = useState(false);
+  const [uploadMenu, setUploadMenu]               = useState<{ x: number; y: number } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const uploadBtnRef = useRef<HTMLButtonElement>(null);
+
+  /** Sets the hidden input's accept filter just before opening it — one
+   *  input reused for both menu items rather than two separate elements.
+   *  MessageContextMenu closes itself after any action fires, so this
+   *  doesn't need to touch uploadMenu state. */
+  function pickFile(accept: string) {
+    if (fileInputRef.current) fileInputRef.current.accept = accept;
+    fileInputRef.current?.click();
+  }
 
   const [categories, setCategories]         = useState<Category[]>([]);
   const [channels, setChannels]             = useState<Channel[]>([]);
@@ -204,9 +261,14 @@ export default function InboxClient() {
   const [dmConversations, setDmConversations] = useState<DirectMessage[]>([]);
 
   const msgEndRef           = useRef<HTMLDivElement>(null);
+  const msgScrollRef        = useRef<HTMLDivElement>(null);
   const inputRef            = useRef<HTMLTextAreaElement>(null);
+  // LRU channel cache: keep messages for at most MAX_MSG_CHANNELS channels
+  const MAX_MSG_CHANNELS    = 5;
+  const recentChannelsRef   = useRef<string[]>([]);
   const typingTimer         = useRef<ReturnType<typeof setTimeout> | null>(null);
   const heartbeatRef        = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pongWatchdogRef     = useRef<ReturnType<typeof setTimeout> | null>(null);
   const socketRef           = useRef<Socket | null>(null);
   const selChIdRef          = useRef(selectedChannelId);
   const selDmIdRef          = useRef(selectedDmId);
@@ -214,6 +276,8 @@ export default function InboxClient() {
   const curUserNameRef      = useRef(user?.name ?? 'You');
   const myIdRef             = useRef(user?.id?.toString() ?? 'me');
   const inVoiceRef          = useRef<string | null>(null);
+  const autoRejoinRef       = useRef(false);
+  const toastCounterRef     = useRef(0);
 
   useEffect(() => { selChIdRef.current    = selectedChannelId; }, [selectedChannelId]);
   useEffect(() => { selDmIdRef.current    = selectedDmId;      }, [selectedDmId]);
@@ -291,8 +355,17 @@ export default function InboxClient() {
   useEffect(() => {
     if (!selectedChannelId) return;
     if (channels.find(c => c.id === selectedChannelId)?.type === 'voice') return;
+    // Track recency so we can prune the oldest channels from memory
+    recentChannelsRef.current = [
+      selectedChannelId,
+      ...recentChannelsRef.current.filter(id => id !== selectedChannelId),
+    ].slice(0, MAX_MSG_CHANNELS);
+    const keepChannels = new Set(recentChannelsRef.current);
     api.get<any[]>(`/inbox/channels/${selectedChannelId}/messages`).then(d => {
-      setMessages(prev => [...prev.filter(m => m.channelId !== selectedChannelId), ...d.map(mapApiMessage)]);
+      setMessages(prev => [
+        ...prev.filter(m => m.channelId !== selectedChannelId && keepChannels.has(m.channelId)),
+        ...d.map(mapApiMessage),
+      ]);
       api.post(`/inbox/channels/${selectedChannelId}/read`, {}).catch(() => {});
       setChannels(prev => prev.map(c => c.id === selectedChannelId ? { ...c, unread: 0, mentioned: false } : c));
     }).catch(() => {});
@@ -302,24 +375,44 @@ export default function InboxClient() {
   useEffect(() => {
     if (!selectedDmId) return;
     const dmCh = `dm-${selectedDmId}`;
+    // Track recency for DMs too
+    recentChannelsRef.current = [
+      dmCh,
+      ...recentChannelsRef.current.filter(id => id !== dmCh),
+    ].slice(0, MAX_MSG_CHANNELS);
+    const keepChannels = new Set(recentChannelsRef.current);
     api.get<any[]>(`/inbox/dms/${selectedDmId}/messages`).then(d => {
-      setMessages(prev => [...prev.filter(m => m.channelId !== dmCh), ...d.map((m: any) => mapApiDm(m, dmCh))]);
+      setMessages(prev => [
+        ...prev.filter(m => m.channelId !== dmCh && keepChannels.has(m.channelId)),
+        ...d.map((m: any) => mapApiDm(m, dmCh)),
+      ]);
       setDmConversations(prev => prev.map(dm => dm.userId === selectedDmId ? { ...dm, unread: undefined } : dm));
     }).catch(() => {});
   }, [selectedDmId]);
 
   /* ─ Socket.IO ─ */
   useEffect(() => {
-    const token = getToken();
-    if (!token) return;
-    const wsUrl = BACKEND_URL;
-    const socket = io(wsUrl, { path: '/ws/inbox', auth: { token }, transports: ['websocket'] });
+    const connected = connectSocket();
+    if (!connected) return;
+    const socket = connected; // non-null for the nested functions below
     socketRef.current = socket;
+
+    // Pong watchdog: if we send pings but never get a pong, the connection is a zombie.
+    // Reconnect after 90 s without a pong (3 missed ping cycles).
+    function resetPongWatchdog() {
+      if (pongWatchdogRef.current) clearTimeout(pongWatchdogRef.current);
+      pongWatchdogRef.current = setTimeout(() => {
+        socket.disconnect();
+        socket.connect();
+      }, 90_000);
+    }
+    socket.on('pong', () => resetPongWatchdog());
 
     socket.on('connect', () => {
       setSocketConnected(true);
       if (heartbeatRef.current) clearInterval(heartbeatRef.current);
-      heartbeatRef.current = setInterval(() => socket.emit('ping'), 28000);
+      heartbeatRef.current = setInterval(() => { socket.emit('ping'); resetPongWatchdog(); }, 28000);
+      resetPongWatchdog();
       // A dropped connection removes us from voice presence server-side; if the
       // LiveKit call is still up, announce ourselves again.
       if (inVoiceRef.current) socket.emit('voice:join', Number(inVoiceRef.current));
@@ -327,6 +420,7 @@ export default function InboxClient() {
     socket.on('disconnect', () => {
       setSocketConnected(false);
       if (heartbeatRef.current) { clearInterval(heartbeatRef.current); heartbeatRef.current = null; }
+      if (pongWatchdogRef.current) { clearTimeout(pongWatchdogRef.current); pongWatchdogRef.current = null; }
     });
 
     socket.on('presence:snapshot', (snap: Record<string, string>) => {
@@ -370,7 +464,7 @@ export default function InboxClient() {
     socket.on('dm:deleted', (d: { id: number }) => {
       setMessages(prev => prev.filter(m => m.id !== String(d.id)));
     });
-    socket.on('dm:new', (d: { id: number; from: number; from_name: string; to: number; content: string; created_at: string }) => {
+    socket.on('dm:new', (d: { id: number; from: number; from_name: string; to: number; content: string; created_at: string; attachments?: any[] }) => {
       const isMine    = String(d.from) === myIdRef.current;
       // For own messages the partner is d.to; for received messages the partner is d.from
       const partnerId = isMine ? String(d.to) : String(d.from);
@@ -383,13 +477,13 @@ export default function InboxClient() {
           if (prev.some(m => m.isLocal && m.channelId === dmCh)) return prev;
           // Another tab of ours sent this — add it if we're viewing the conversation
           if (selDmIdRef.current !== partnerId) return prev;
-          return [...prev, { id: String(d.id), channelId: dmCh, userId: String(d.from), userName: d.from_name, userDesignation: '', content: d.content, timestamp: new Date(d.created_at ?? Date.now()), edited: false, reactions: [] }];
+          return [...prev, { id: String(d.id), channelId: dmCh, userId: String(d.from), userName: d.from_name, userDesignation: '', content: d.content, timestamp: new Date(d.created_at ?? Date.now()), edited: false, reactions: [], attachments: mapApiAttachments(d.attachments) }];
         });
         return;
       }
 
       if (selDmIdRef.current === partnerId) {
-        setMessages(prev => prev.find(m => m.id === String(d.id)) ? prev : [...prev, { id: String(d.id), channelId: dmCh, userId: String(d.from), userName: d.from_name, userDesignation: '', content: d.content, timestamp: new Date(d.created_at ?? Date.now()), edited: false, reactions: [] }]);
+        setMessages(prev => prev.find(m => m.id === String(d.id)) ? prev : [...prev, { id: String(d.id), channelId: dmCh, userId: String(d.from), userName: d.from_name, userDesignation: '', content: d.content, timestamp: new Date(d.created_at ?? Date.now()), edited: false, reactions: [], attachments: mapApiAttachments(d.attachments) }]);
       } else {
         setToasts(prev => [...prev, { id: `dm-${d.id}`, type: 'dm', title: d.from_name, body: d.content, dmUserId: partnerId }]);
         setDmConversations(prev => { const ex = prev.find(dm => dm.userId === partnerId); if (ex) return prev.map(dm => dm.userId === partnerId ? { ...dm, unread: (dm.unread ?? 0) + 1 } : dm); return [{ userId: String(d.from), userName: d.from_name, userDesignation: '', status: 'online' as UserStatus, unread: 1 }, ...prev]; });
@@ -409,9 +503,11 @@ export default function InboxClient() {
     return () => {
       window.removeEventListener('pagehide', onPageHide);
       // Navigating away from /inbox ends the call (VoiceRoom hangs up LiveKit on unmount).
-      if (inVoiceRef.current) socket.emit('voice:leave', Number(inVoiceRef.current));
+      // Only emit if socket is still connected — pagehide may have already sent it.
+      if (inVoiceRef.current && socket.connected) socket.emit('voice:leave', Number(inVoiceRef.current));
       socket.disconnect(); socketRef.current = null;
       if (heartbeatRef.current) { clearInterval(heartbeatRef.current); heartbeatRef.current = null; }
+      if (pongWatchdogRef.current) { clearTimeout(pongWatchdogRef.current); pongWatchdogRef.current = null; }
       setSocketConnected(false);
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -446,24 +542,123 @@ export default function InboxClient() {
     return () => offs.forEach(fn => fn());
   }, [socketConnected, voiceChannelIds]);
 
-  /* ─ Auto-scroll ─ */
-  useEffect(() => { msgEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [paneMsgs.length]);
+  /* ─ Voice presence sync on socket connect/reconnect ─ */
+  useEffect(() => {
+    if (!socketConnected) return;
+
+    // Mid-session socket reconnect while already in a call: re-subscribe to
+    // presence events (socket room membership is lost on disconnect).
+    if (inVoiceRef.current) {
+      socketRef.current?.emit('voice:join', Number(inVoiceRef.current));
+      return;
+    }
+
+    // First connect after (re)mount: restore voice channel from sessionStorage.
+    if (autoRejoinRef.current) return;
+    autoRejoinRef.current = true;
+    let savedId: string | null = null;
+    try { savedId = sessionStorage.getItem('inbox.activeVoiceChannelId'); } catch {}
+    if (!savedId) return;
+    api.get<VoiceToken>(`/inbox/voice/${savedId}/token`)
+      .then(d => {
+        setVoiceToken(d);
+        setInVoiceChannel(savedId!);
+        socketRef.current?.emit('voice:join', Number(savedId));
+      })
+      .catch(() => {
+        try { sessionStorage.removeItem('inbox.activeVoiceChannelId'); } catch {}
+      });
+  }, [socketConnected]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* ─ Auto-scroll — only when user is within 200px of the bottom ─ */
+  useEffect(() => {
+    const el = msgScrollRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (distanceFromBottom < 200) msgEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [paneMsgs.length]);
 
   /* ─ Navigation ─ */
-  function selChannel(id: string) { setSelectedChannelId(id); setSelectedDmId(null); setChannels(prev => prev.map(c => c.id === id ? { ...c, unread: 0, mentioned: false } : c)); setReplyingTo(null); setShowPins(false); setShowSaved(false); setShowSearch(false); setSearchQuery(''); }
-  function selDm(id: string, name?: string, des?: string) { setSelectedDmId(id); setSelectedChannelId(''); setReplyingTo(null); setShowPins(false); setShowSaved(false); setShowSearch(false); setSearchQuery(''); setDmConversations(prev => { const ex = prev.find(d => d.userId === id); if (ex) return prev.map(d => d.userId === id ? { ...d, unread: undefined } : d); return [{ userId: id, userName: name ?? id, userDesignation: des ?? '', status: 'offline', unread: undefined }, ...prev]; }); }
+  function selChannel(id: string) {
+    setSelectedChannelId(id); setSelectedDmId(null);
+    setChannels(prev => prev.map(c => c.id === id ? { ...c, unread: 0, mentioned: false } : c));
+    setReplyingTo(null); setShowPins(false); setShowSaved(false); setShowSearch(false); setSearchQuery('');
+    // Always scroll to bottom when switching channels
+    requestAnimationFrame(() => msgEndRef.current?.scrollIntoView({ behavior: 'instant' }));
+  }
+  function selDm(id: string, name?: string, des?: string) {
+    setSelectedDmId(id); setSelectedChannelId('');
+    setReplyingTo(null); setShowPins(false); setShowSaved(false); setShowSearch(false); setSearchQuery('');
+    setDmConversations(prev => { const ex = prev.find(d => d.userId === id); if (ex) return prev.map(d => d.userId === id ? { ...d, unread: undefined } : d); return [{ userId: id, userName: name ?? id, userDesignation: des ?? '', status: 'offline', unread: undefined }, ...prev]; });
+    // Always scroll to bottom when switching DMs
+    requestAnimationFrame(() => msgEndRef.current?.scrollIntoView({ behavior: 'instant' }));
+  }
 
   function handleStatus(status: UserStatus) { setUserStatus(status); socketRef.current?.emit('presence:set', status); }
 
   /* ─ Send ─ */
   function sendMsg() {
-    const text = inputValue.trim(); if (!text) return;
+    const text = inputValue.trim();
+    if (pendingFile) { sendAttachmentMsg(pendingFile, text); return; }
+    if (!text) return;
+    // Clear any pending typing indicator so "X is typing" disappears immediately
+    if (typingTimer.current) { clearTimeout(typingTimer.current); typingTimer.current = null; }
+    if (selectedChannelId) socketRef.current?.emit('typing:stop', selectedChannelId);
     if (selectedDmId) {
       socketRef.current?.emit('dm:send', { toUserId: Number(selectedDmId), content: text });
-      setMessages(prev => [...prev, { id: `local-${Date.now()}`, channelId: `dm-${selectedDmId}`, userId: myId, userName: myName, userDesignation: user?.role ?? '', content: text, timestamp: new Date(), edited: false, reactions: [], isLocal: true }]);
+      setMessages(prev => [...prev, { id: `local-${Date.now()}`, channelId: `dm-${selectedDmId}`, userId: myId, userName: myName, userDesignation: user?.role ?? '', content: text, timestamp: new Date(), edited: false, reactions: [], attachments: [], isLocal: true }]);
     } else if (selectedChannelId) {
       socketRef.current?.emit('message:send', { channelId: Number(selectedChannelId), content: text, replyToId: replyingTo ? Number(replyingTo.id) : undefined });
     }
+    setInputValue(''); setReplyingTo(null); setMentionQuery(null);
+    if (inputRef.current) inputRef.current.style.height = 'auto';
+  }
+
+  /** Channel case relies on the message:new broadcast (same as a plain text
+   *  send) to add the message — the sender's own socket is already in that
+   *  channel's room. DM case mirrors sendAudioMsg: a local optimistic bubble
+   *  swapped for the real one on success, since there's no such broadcast echo. */
+  async function sendAttachmentMsg(file: File, caption: string) {
+    if (!selectedChannelId && !selectedDmId) return;
+    setUploadingFile(true);
+    const localId = `local-${Date.now()}`;
+    const isImage = file.type.startsWith('image/');
+    const blobUrl = isImage ? URL.createObjectURL(file) : '';
+    const dmCh = selectedDmId ? `dm-${selectedDmId}` : '';
+
+    if (selectedDmId) {
+      setMessages(prev => [...prev, {
+        id: localId, channelId: dmCh, userId: myId, userName: myName, userDesignation: user?.role ?? '',
+        content: caption, timestamp: new Date(), edited: false, reactions: [],
+        attachments: [{ objectKey: '', fileName: file.name, mimeType: file.type, fileSize: file.size, url: blobUrl }],
+        isLocal: true, isSending: true,
+      }]);
+    }
+
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      if (caption) form.append('content', caption);
+      const path = selectedDmId
+        ? `/inbox/dms/${selectedDmId}/messages/attachment`
+        : `/inbox/channels/${selectedChannelId}/messages/attachment`;
+      const result = await api.postForm<any>(path, form);
+
+      if (selectedDmId) {
+        setMessages(prev => prev.map(m => m.id === localId ? mapApiDm(result, dmCh) : m));
+        if (blobUrl) URL.revokeObjectURL(blobUrl);
+      }
+      // Channel case: nothing to do here — message:new will append it.
+    } catch (err) {
+      if (selectedDmId) {
+        setMessages(prev => prev.map(m => m.id === localId ? { ...m, isSending: false, sendFailed: true } : m));
+      }
+      showToast('error', (err as Error).message);
+    } finally {
+      setUploadingFile(false);
+    }
+
+    setPendingFile(null);
     setInputValue(''); setReplyingTo(null); setMentionQuery(null);
     if (inputRef.current) inputRef.current.style.height = 'auto';
   }
@@ -481,7 +676,7 @@ export default function InboxClient() {
       id: localId, channelId: dmCh, userId: myId,
       userName: myName, userDesignation: user?.role ?? '',
       content: `__audio__:${duration}:${blobUrl}`,
-      timestamp: new Date(), edited: false, reactions: [],
+      timestamp: new Date(), edited: false, reactions: [], attachments: [],
       isLocal: true, isSending: true,
     }]);
 
@@ -510,6 +705,8 @@ export default function InboxClient() {
   }
 
   function handleKD(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (mentionQuery !== null && e.key === 'Tab') { e.preventDefault(); setMentionQuery(null); return; }
+    if (mentionQuery !== null && e.key === 'Escape') { setMentionQuery(null); return; }
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMsg(); }
     if (e.key === 'Escape') { setReplyingTo(null); setMentionQuery(null); }
   }
@@ -603,6 +800,7 @@ export default function InboxClient() {
         return next;
       });
       socketRef.current?.emit('voice:join', Number(chId));
+      try { sessionStorage.setItem('inbox.activeVoiceChannelId', chId); } catch {}
       selChannel(chId);
     } catch {
       setVoiceToken(null);
@@ -612,6 +810,7 @@ export default function InboxClient() {
     if (!inVoiceChannel) return;
     socketRef.current?.emit('voice:leave', Number(inVoiceChannel));
     setVcOccupants(prev => ({ ...prev, [inVoiceChannel]: (prev[inVoiceChannel] ?? []).filter(n => n !== myName) }));
+    try { sessionStorage.removeItem('inbox.activeVoiceChannelId'); } catch {}
     setInVoiceChannel(null); setVoiceToken(null); setMicMuted(false); setDeafened(false); setCallHands([]);
   }
 
@@ -910,12 +1109,13 @@ export default function InboxClient() {
         {inVoiceChannel && voiceToken && (
           <div className={viewingCall ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
             <VoiceRoom
-              key={voiceToken.token}
+              key={inVoiceChannel}
               token={voiceToken.token}
               serverUrl={voiceToken.url}
               channelName={channels.find(c => c.id === inVoiceChannel)?.name ?? 'Voice'}
               micMuted={micMuted}
               deafened={deafened}
+              isVisible={viewingCall}
               onLeave={leaveVoice}
               onMicMutedChange={setMicMuted}
               onDeafenedChange={setDeafened}
@@ -923,8 +1123,8 @@ export default function InboxClient() {
                 setVcOccupants(prev => ({ ...prev, [inVoiceChannel]: Array.from(new Set(ps.map(p => p.name))) }));
                 setCallHands(ps.filter(p => p.handRaisedAt).map(p => p.name));
               }}
-              onHandRaised={name => setToasts(prev => [...prev, { id: `hand-${name}-${Date.now()}`, type: 'hand', title: name, body: 'raised their hand', channelId: inVoiceChannel }])}
-              onHandLoweredByOther={by => setToasts(prev => [...prev, { id: `hand-lowered-${Date.now()}`, type: 'hand', title: by, body: 'lowered your hand', channelId: inVoiceChannel }])}
+              onHandRaised={name => setToasts(prev => [...prev, { id: `hand-${++toastCounterRef.current}`, type: 'hand', title: name, body: 'raised their hand', channelId: inVoiceChannel }])}
+              onHandLoweredByOther={by => setToasts(prev => [...prev, { id: `hand-lowered-${++toastCounterRef.current}`, type: 'hand', title: by, body: 'lowered your hand', channelId: inVoiceChannel }])}
             />
           </div>
         )}
@@ -935,7 +1135,7 @@ export default function InboxClient() {
             : <PresenceVoiceView channel={selCh} occupants={vcOccupants[selCh.id] ?? []} isInChannel={inVoiceChannel === selCh.id} micMuted={micMuted} deafened={deafened} onJoin={() => joinVoice(selCh.id)} onLeave={leaveVoice} onToggleMic={() => setMicMuted(p => !p)} onToggleDeafen={() => setDeafened(p => !p)} />
         ) : !showSaved ? (
           <>
-            <div className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden [scrollbar-color:#1a1b1e_#2b2d31]')}>
+            <div ref={msgScrollRef} className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden [scrollbar-color:#1a1b1e_#2b2d31]')}>
               {/* Channel / DM welcome — sits at the top of history, pushed down when history is short */}
               <div className="mt-auto px-4 pb-4 pt-16">
                 {activeDm ? (
@@ -995,25 +1195,55 @@ export default function InboxClient() {
                   : <div className="relative">
                       {mentionQuery !== null && <MentionAutocomplete query={mentionQuery} employees={allMems} onSelect={name => { if (!inputRef.current) return; setInputValue(applyMention(inputRef.current, name)); setMentionQuery(null); inputRef.current.focus(); }} onClose={() => setMentionQuery(null)} anchorEl={inputRef.current} />}
                       {replyingTo && <ReplyPreview replyingTo={replyingTo} onCancel={() => setReplyingTo(null)} />}
-                      <div className={cn('flex items-start rounded-lg bg-[#383a40]', replyingTo && 'rounded-t-none')}>
-                        <button className="ml-4 mr-3 mt-[11px] flex size-6 shrink-0 items-center justify-center rounded-full bg-[#b5bac1] text-[#383a40] transition-colors hover:bg-[#dbdee1] max-sm:ml-3" title="Upload a file">
+                      {pendingFile && (
+                        <div className={cn('flex items-center gap-2 rounded-t-lg bg-[#2b2d31] px-3 py-2 text-sm text-[#dbdee1]', replyingTo && 'rounded-t-none')}>
+                          <Icon src="/icons/plus.svg" className="size-4 shrink-0 opacity-70" />
+                          <span className="truncate">{pendingFile.name}</span>
+                          <span className="shrink-0 text-xs text-[#949ba4]">{formatFileSize(pendingFile.size)}</span>
+                          {uploadingFile
+                            ? <span className="ml-auto shrink-0 text-xs text-[#949ba4]">Uploading…</span>
+                            : <button className="ml-auto shrink-0 text-[#949ba4] hover:text-white" title="Remove" onClick={() => setPendingFile(null)}>×</button>}
+                        </div>
+                      )}
+                      <input ref={fileInputRef} type="file" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) setPendingFile(f); e.target.value = ''; }} />
+                      <div className={cn('flex items-start rounded-lg bg-[#383a40]', (replyingTo || pendingFile) && 'rounded-t-none')}>
+                        <button
+                          ref={uploadBtnRef}
+                          className="ml-4 mr-3 mt-[11px] flex size-6 shrink-0 items-center justify-center rounded-full bg-[#b5bac1] text-[#383a40] transition-colors hover:bg-[#dbdee1] max-sm:ml-3"
+                          title="Upload a file"
+                          onClick={() => {
+                            const r = uploadBtnRef.current?.getBoundingClientRect();
+                            if (r) setUploadMenu({ x: r.left, y: r.bottom });
+                          }}
+                        >
                           <Icon src="/icons/plus.svg" className="size-4" />
                         </button>
+                        {uploadMenu && (
+                          <MessageContextMenu
+                            x={uploadMenu.x}
+                            y={uploadMenu.y}
+                            onClose={() => setUploadMenu(null)}
+                            actions={[
+                              { label: 'Upload a Photo', icon: <Icon src="/icons/image.svg" className="size-4" />, onClick: () => pickFile('image/*') },
+                              { label: 'Upload a File', icon: <Icon src="/icons/paperclip.svg" className="size-4" />, onClick: () => pickFile('') },
+                            ]}
+                          />
+                        )}
                         <textarea ref={inputRef}
                           className={cn('max-h-[50vh] min-h-[44px] min-w-0 flex-1 resize-none overflow-y-auto border-none bg-transparent py-[11px] text-base leading-[22px] text-[#dbdee1] outline-none placeholder:text-[#6d6f78] focus:ring-0', ui.scroll)}
-                          placeholder={activeDm ? `Message @${activeDm.userName}` : selCh ? `Message #${selCh.name}` : 'Send a message'}
-                          value={inputValue} onChange={handleIC} onKeyDown={handleKD} rows={1}
+                          placeholder={pendingFile ? 'Add a caption (optional)' : activeDm ? `Message @${activeDm.userName}` : selCh ? `Message #${selCh.name}` : 'Send a message'}
+                          value={inputValue} onChange={handleIC} onKeyDown={handleKD} onBlur={() => setTimeout(() => setMentionQuery(null), 150)} rows={1}
                         />
                         <div className="flex shrink-0 items-center gap-1 py-2.5 pl-2 pr-3">
                           <button className="flex size-8 items-center justify-center rounded text-xl leading-none opacity-70 grayscale transition hover:scale-110 hover:opacity-100 hover:grayscale-0" title="Emoji">😊</button>
-                          {selectedDmId && !inputValue.trim() && (
+                          {selectedDmId && !inputValue.trim() && !pendingFile && (
                             <button className="flex size-8 items-center justify-center rounded text-[#b5bac1] transition-colors hover:text-[#dbdee1]" title="Send voice message"
                               onClick={() => setShowAudioRecorder(true)}>
                               <Icon src="/icons/mic.svg" />
                             </button>
                           )}
-                          {inputValue.trim() && (
-                            <button className="flex size-8 items-center justify-center rounded text-[#b5bac1] transition-colors hover:text-[#5865f2]" title="Send" onClick={sendMsg}>
+                          {(inputValue.trim() || pendingFile) && (
+                            <button className="flex size-8 items-center justify-center rounded text-[#b5bac1] transition-colors hover:text-[#5865f2] disabled:opacity-50" title="Send" disabled={uploadingFile} onClick={sendMsg}>
                               <Icon src="/icons/send.svg" />
                             </button>
                           )}
@@ -1163,14 +1393,18 @@ function MessageList({ messages, myId, myName, editingId, editValue, onEditChang
                 : <span className="absolute -left-[72px] top-0.5 w-[64px] select-none pr-1 text-right text-[11px] leading-[22px] text-[#949ba4] opacity-0 group-hover:opacity-100 max-sm:hidden">{fmtTime(msg.timestamp)}</span>}
 
               {isFirst && (
-                <div className="flex flex-wrap items-baseline gap-x-2 leading-[22px]">
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 leading-[22px]">
                   <span className="cursor-pointer font-medium text-[#f2f3f5] hover:underline" onClick={e => onOpenProfile(msg.userId, e, msg.userName, msg.userDesignation)}>{msg.userName}</span>
-                  {msg.userDesignation && <span className="self-center rounded bg-[#5865f2] px-1 text-[10px] font-semibold uppercase leading-4 text-white">{msg.userDesignation}</span>}
-                  <span className="text-xs text-[#949ba4]">{fmtTs(msg.timestamp)}</span>
-                  {msg.isPinned && <span className="text-xs" title="Pinned">📌</span>}
-                  {msg.isSending && <span className="inline-flex items-center gap-1.5 text-xs text-[#949ba4]"><span className="size-1.5 animate-pulse rounded-full bg-[#5865f2]" />Uploading…</span>}
-                  {!msg.isSending && msg.isLocal && !msg.sendFailed && <span className="text-xs text-[#949ba4]">Sending…</span>}
-                  {msg.sendFailed && <span className="text-xs font-semibold text-[#f23f43]">⚠ Failed — retry</span>}
+                  {/* Badge/timestamp/status wrap together as one unit onto a second line, rather than
+                      each breaking onto its own line when the name alone doesn't leave room for them. */}
+                  <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                    {msg.userDesignation && <span className="self-center rounded bg-[#5865f2] px-1 text-[10px] font-semibold uppercase leading-4 text-white">{msg.userDesignation}</span>}
+                    <span className="text-xs text-[#949ba4]">{fmtTs(msg.timestamp)}</span>
+                    {msg.isPinned && <span className="text-xs" title="Pinned">📌</span>}
+                    {msg.isSending && <span className="inline-flex items-center gap-1.5 text-xs text-[#949ba4]"><span className="size-1.5 animate-pulse rounded-full bg-[#5865f2]" />Uploading…</span>}
+                    {!msg.isSending && msg.isLocal && !msg.sendFailed && <span className="text-xs text-[#949ba4]">Sending…</span>}
+                    {msg.sendFailed && <span className="text-xs font-semibold text-[#f23f43]">⚠ Failed — retry</span>}
+                  </span>
                 </div>
               )}
 
@@ -1195,6 +1429,7 @@ function MessageList({ messages, myId, myName, editingId, editValue, onEditChang
                 <div className={cn('whitespace-pre-wrap break-words text-base leading-[22px]', msg.isLocal || msg.isSending ? 'text-[#949ba4]' : 'text-[#dbdee1]')}>
                   {renderContent(msg.content, myName)}
                   {msg.edited && <span className="ml-1 select-none text-[10px] text-[#949ba4]">(edited)</span>}
+                  <AttachmentList attachments={msg.attachments} sending={msg.isSending} />
                 </div>
               )}
 
@@ -1346,6 +1581,10 @@ function PreJoinModal({ channelName, onJoin, onCancel }: {
   const rafRef    = useRef<number>(0);
 
   async function requestMic() {
+    if (!navigator?.mediaDevices?.getUserMedia) {
+      setMicStatus('denied');
+      return;
+    }
     setMicStatus('checking');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });

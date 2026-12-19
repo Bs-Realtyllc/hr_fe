@@ -2,12 +2,20 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import type { Flash } from './useFlash';
+import { showToast } from '@/lib/toast';
 
 export function useCompanyInfo(flash: Flash) {
   // Company info (Organization tab) — readable by every role, editable by admin only.
   // work_start/work_end are the company-wide default working hours used to
   // flag late clock-ins; null until an admin actually sets them.
-  const emptyCompanyInfo = { name: '', email: '', website: '', work_start: '', work_end: '', late_grace_minutes: '15' };
+  const emptyCompanyInfo = {
+    name: '',
+    email: '',
+    website: '',
+    work_start: '',
+    work_end: '',
+    late_grace_minutes: '15',
+  };
   const [companyInfo, setCompanyInfo] = useState(emptyCompanyInfo);
   // Last loaded/saved values — compared against companyInfo to enable Save only when dirty.
   const [savedCompanyInfo, setSavedCompanyInfo] = useState(emptyCompanyInfo);
@@ -21,8 +29,12 @@ export function useCompanyInfo(flash: Flash) {
   const loadCompanyInfo = async () => {
     try {
       const data = await api.get<{
-        name: string | null; email: string | null; website: string | null;
-        work_start: string | null; work_end: string | null; late_grace_minutes: number | null;
+        name: string | null;
+        email: string | null;
+        website: string | null;
+        work_start: string | null;
+        work_end: string | null;
+        late_grace_minutes: number | null;
       }>('/company');
       const loadedCompanyInfo = {
         name: data.name ?? '',
@@ -49,16 +61,18 @@ export function useCompanyInfo(flash: Flash) {
         website: companyInfo.website,
         work_start: companyInfo.work_start || null,
         work_end: companyInfo.work_end || null,
-        late_grace_minutes: companyInfo.late_grace_minutes ? Number(companyInfo.late_grace_minutes) : null,
+        late_grace_minutes: companyInfo.late_grace_minutes
+          ? Number(companyInfo.late_grace_minutes)
+          : null,
       });
       setSavedCompanyInfo({ ...companyInfo });
       // Disable all Company Information fields after successful save
       setIsCompanyNameEdit(false);
       setIsCompanyEmailEdit(false);
       setIsCompanyWebEdit(false);
-      flash('Company information saved.');
+      showToast('success', 'Company information saved.');
     } catch {
-      flash('Unable to save company information.', 'err');
+      showToast('error', 'Unable to save company information.');
     } finally {
       setSavingCompanyInfo(false);
     }

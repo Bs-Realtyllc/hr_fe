@@ -62,16 +62,18 @@ export function ProfilePopover({ anchorLeft, anchorRight, anchorTop, anchorBotto
   }, [anchorLeft, anchorRight, anchorTop, anchorBottom]);
 
   useEffect(() => {
-    function onMouse(e: MouseEvent) {
+    function onMouse(e: MouseEvent | TouchEvent) {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
     }
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') onClose();
     }
     document.addEventListener('mousedown', onMouse);
+    document.addEventListener('touchstart', onMouse as EventListener, { passive: true });
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('mousedown', onMouse);
+      document.removeEventListener('touchstart', onMouse as EventListener);
       document.removeEventListener('keydown', onKey);
     };
   }, [onClose]);

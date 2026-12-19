@@ -16,12 +16,21 @@
   --text-4xl: 3.063rem; /* 49px */
   --text-3xl: 2.438rem; /* 39px */
   --text-2xl: 1.938rem; /* 31px */
-  --text-xl: 1.563rem;  /* 25px */
-  --text-lg: 1.25rem;   /* 20px */
-  --text-base: 1rem;    /* 16px */
-  --text-sm: 0.813rem;  /* 13px */
-  --text-xs: 0.625rem;  /* 10px */
+  --text-xl: 1.563rem; /* 25px */
+  --text-lg: 1.25rem; /* 20px */
+  --text-base: 1rem; /* 16px */
+  --text-sm: 0.813rem; /* 13px */
+  --text-xs: 0.625rem; /* 10px */
 
   /* ── Line height ── */
   --leading-scale: 1.2;
+}
+
+/* font-weight */
+:root {
+  --font-weight-light: 300;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
 }

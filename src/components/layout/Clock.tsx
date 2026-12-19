@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import Popup from "reactjs-popup";
 import { showToast } from "@/lib/toast";
 import { getPosition, geolocationErrorMessage } from "@/lib/geolocation";
+import { LUNCH_REASON } from "@/lib/clock";
 
 interface PauseType {
   pause: string;
@@ -126,8 +127,10 @@ export default function TimeElapsed() {
     return () => window.removeEventListener("clockIn", handler);
   }, []);
 
-  const handlePauseResume = async () => {
-    if (status === "running" && !pauseReason.trim()) {
+  // `presetReason` skips the typed reason (the Lunch button sends LUNCH_REASON).
+  const handlePauseResume = async (presetReason?: string) => {
+    const reason = presetReason ?? pauseReason;
+    if (status === "running" && !reason.trim()) {
       setReasonError("*please specify the reason for the pause.");
       return;
     }
@@ -135,13 +138,11 @@ export default function TimeElapsed() {
     setActionLoading(true);
     try {
       if (status === "running") {
-        await api.post<ClockResponse>("/clock/pause", {
-          reason: pauseReason,
-        });
+        await api.post<ClockResponse>("/clock/pause", { reason });
         setClockOutPopup(false);
         setPauseReason("");
         setStatus("paused");
-        showToast("success", "Break started");
+        showToast("success", presetReason === LUNCH_REASON ? "Lunch break started" : "Break started");
       } else if (status === "paused") {
         await api.post<ClockResponse>("/clock/resume", {});
         setSegmentStart(Date.now());
@@ -239,13 +240,23 @@ export default function TimeElapsed() {
 
           <div className="flex gap-3 justify-end mt-2">
             <button
-              onClick={handlePauseResume}
+              onClick={() => handlePauseResume()}
               disabled={actionLoading}
               className="btn btn-ghost"
             >
               <Icon name={status === "paused" ? "play-circle" : "pause-circle"} />
               {actionLoading ? "…" : status === "paused" ? "Resume" : "Pause"}
             </button>
+            {status === "running" && (
+              <button
+                onClick={() => handlePauseResume(LUNCH_REASON)}
+                disabled={actionLoading}
+                className="btn btn-ghost"
+              >
+                <Icon name="pause-circle" />
+                Lunch
+              </button>
+            )}
             <button
               onClick={handleClockOut}
               disabled={actionLoading}

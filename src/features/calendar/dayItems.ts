@@ -19,6 +19,13 @@ export const DAY_ITEM_CHIP_BACKGROUND: Record<DayItem['kind'], string> = {
     holiday: 'bg-(--warm-ember-light-active)',
 };
 
+/** Solid dot colours for the phone month grid, where chips don't fit. */
+export const DAY_ITEM_DOT_BACKGROUND: Record<DayItem['kind'], string> = {
+    meeting: 'bg-(--success-normal)',
+    event: 'bg-(--blue-dark-normal)',
+    holiday: 'bg-(--warm-ember-normal)',
+};
+
 /** Lighter shades used by the day drawer's cards (Figma node 2852:19417). */
 export const DAY_ITEM_CARD_BACKGROUND: Record<DayItem['kind'], string> = {
     meeting: 'bg-(--success-light)',

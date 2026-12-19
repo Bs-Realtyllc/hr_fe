@@ -9,6 +9,8 @@ import PillTabs from '@/components/ui/PillTabs';
 import Button from '@/components/ui/Button/Button';
 import MultiSelect from '@/components/ui/MultiSelect';
 import { showToast } from '@/lib/toast';
+import { Table, TableColumn } from '@/components/ui/Table';
+import { leaveTypeColor, leaveTypeName, useLeaveTypes, type LeaveType } from '@/features/leaves/leaveTypes';
 
 interface Leave {
   id: number;
@@ -18,8 +20,11 @@ interface Leave {
   leave_type: string;
   start_date: string;
   end_date: string;
+  half_day: boolean;
   reason: string;
   status: 'pending' | 'approved' | 'rejected';
+  /** Set on approval: 'unpaid' when the request exceeded the remaining balance. */
+  pay_type?: 'paid' | 'unpaid';
   reviewer_name?: string;
 }
 
@@ -54,9 +59,22 @@ interface LeaveForm {
 }
 
 const BLANK_FORM: LeaveForm = {
-  leave_type: 'sick', start_date: '', end_date: '', reason: '',
+  leave_type: '', start_date: '', end_date: '', reason: '',
   notify: [],
 };
+
+type Span = 'single' | 'half' | 'range';
+
+const SPAN_OPTIONS = [
+  { value: 'single', label: 'Single Day' },
+  { value: 'half', label: 'Half Day' },
+  { value: 'range', label: 'Date Range' },
+];
+
+function spanOf(l: { start_date: string; end_date: string; half_day?: boolean }): Span {
+  if (l.half_day) return 'half';
+  return l.start_date === l.end_date ? 'single' : 'range';
+}
 
 function todayDateInput() {
   return new Date().toISOString().split('T')[0];
@@ -65,7 +83,6 @@ function todayDateInput() {
 const LEAVE_COLORS: Record<string, string> = {
   sick: 'var(--color-warning)', bereavement: 'var(--color-error)',
   maternity: 'var(--color-accent)', paternity: 'var(--color-info)',
-  // legacy types — no longer offered on new requests, kept so old records still render correctly
   casual: 'var(--color-info)', annual: 'var(--color-accent)',
 };
 
@@ -84,12 +101,28 @@ export default function LeavesPage() {
 
   // Edit-leave state
   const [editingLeave, setEditingLeave] = useState<Leave | null>(null);
-  const [editForm, setEditForm] = useState({ leave_type: 'sick', start_date: '', end_date: '', reason: '' });
-  const [editSpan, setEditSpan] = useState<'single' | 'range'>('single');
+  const [editForm, setEditForm] = useState({ leave_type: '', start_date: '', end_date: '', reason: '' });
+  const [editSpan, setEditSpan] = useState<Span>('single');
 
   // New-leave + notify-recipients form
   const [form, setForm] = useState<LeaveForm>(BLANK_FORM);
-  const [span, setSpan] = useState<'single' | 'range'>('single');
+  const [span, setSpan] = useState<Span>('single');
+
+  // Leave types are set up in Settings → Leave Policy.
+  const { data: leaveTypes } = useLeaveTypes();
+  // Active types, plus the request's own type if it has since been switched off (so editing keeps it).
+  const typeOptions = (current: string): Pick<LeaveType, 'key' | 'name'>[] => {
+    const active = leaveTypes ?? [];
+    return current && !active.some((t) => t.key === current)
+      ? [...active, { key: current, name: leaveTypeName(leaveTypes, current) }]
+      : active;
+  };
+  const badge = (l: Leave) => (
+    <span className="badge" style={{ ...leaveTypeColor(leaveTypes, l.leave_type), fontWeight: 600 }}>
+      {leaveTypeName(leaveTypes, l.leave_type)}
+      {l.half_day && ' · Half day'}
+    </span>
+  );
 
   // Employees can't backdate a request; admins can (e.g. recording leave agreed verbally).
   const minDate = isAdmin ? undefined : todayDateInput();
@@ -120,7 +153,7 @@ export default function LeavesPage() {
     try {
       const { notify, ...leaveFields } = form;
       await api.post<{ id: number }>('/leaves', {
-        ...leaveFields, employee_id: user?.id, notify: notify.length ? notify : undefined,
+        ...leaveFields, half_day: span === 'half', employee_id: user?.id, notify: notify.length ? notify : undefined,
       });
       setShowLeaveModal(false);
       load();
@@ -135,14 +168,14 @@ export default function LeavesPage() {
     const start_date = toDateInput(l.start_date);
     const end_date = toDateInput(l.end_date);
     setEditForm({ leave_type: l.leave_type, start_date, end_date, reason: l.reason || '' });
-    setEditSpan(start_date === end_date ? 'single' : 'range');
+    setEditSpan(spanOf({ start_date, end_date, half_day: l.half_day }));
   };
 
   const submitEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingLeave) return;
     try {
-      await api.put(`/leaves/${editingLeave.id}`, editForm);
+      await api.put(`/leaves/${editingLeave.id}`, { ...editForm, half_day: editSpan === 'half' });
       setEditingLeave(null);
       load();
     } catch (err) {
@@ -177,6 +210,166 @@ export default function LeavesPage() {
       showToast('error', err instanceof Error ? err.message : 'Failed to reject leave request');
     }
   };
+
+  // <thead>
+  //   <tr><th>Employee</th><th>Type</th><th>Dates</th><th>Reason</th><th>Status</th><th>Actions</th></tr>
+  // </thead>
+
+  const leaveColumns: TableColumn<Leave>[] = [
+    {
+      key: 'employee_name',
+      title: 'Employee',
+      render: (l) => (
+        <div>
+          <div className="cell-title">{l.employee_name}</div>
+          <div className="cell-subtitle">{l.designation}</div>
+        </div>
+      ),
+    },
+    {
+      key: 'leave_type',
+      title: 'Type',
+      render: (l) => (
+        <span
+          className="badge"
+          style={{
+            background: `${LEAVE_COLORS[l.leave_type] || 'var(--color-text-muted)'}22`,
+            color: LEAVE_COLORS[l.leave_type] || 'var(--color-text-muted)',
+            fontWeight: 600,
+            textTransform: 'capitalize',
+          }}
+        >
+          {l.leave_type}
+        </span>
+      ),
+    },
+    {
+      key: 'start_date',
+      title: 'Dates',
+      render: (l) => (
+        <div>
+          <div className="text-sm">
+            {new Date(l.start_date).toLocaleDateString()}
+          </div>
+          <div className="text-muted" style={{ fontSize: 12 }}>
+            to {new Date(l.end_date).toLocaleDateString()}
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'reason',
+      title: 'Reason',
+      render: (l) => (
+        <div className="truncate text-sm" style={{ maxWidth: 200 }}>
+          {l.reason || '—'}
+        </div>
+      ),
+    },
+    {
+      key: 'status',
+      title: 'Status',
+      render: (l) => {
+        const ds = displayStatus(l);
+        const meta = STATUS_META[ds];
+
+        return (
+          <div>
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                padding: '3px 10px',
+                borderRadius: 20,
+                fontSize: 12,
+                fontWeight: 600,
+                background: meta.bg,
+                color: meta.color,
+              }}
+            >
+              <span
+                style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: '50%',
+                  background: meta.dot,
+                  flexShrink: 0,
+                }}
+              />
+              {meta.label}
+            </span>
+
+            {(ds === 'approved' || ds === 'rejected') && l.reviewer_name && (
+              <div className="text-muted" style={{ fontSize: 11, marginTop: 2 }}>
+                by {l.reviewer_name}
+              </div>
+            )}
+          </div>
+        );
+      },
+    },
+    {
+      key: 'id',
+      title: 'Actions',
+      render: (l) => {
+        const isOwn = l.employee_id === user?.id;
+        const ds = displayStatus(l);
+        const expired = ds === 'expired';
+
+        const canApproveReject =
+          l.status === 'pending' && !expired && canApprove(l.employee_id);
+
+        const canEditCancel = l.status === 'pending' && !expired && isOwn;
+
+        return (
+          <div className="flex gap-2" style={{ flexWrap: 'wrap' }}>
+            {canApproveReject && (
+              <>
+                <button
+                  className="btn btn-sm btn-accent"
+                  onClick={() => approve(l.id)}
+                >
+                  Approve
+                </button>
+
+                <button
+                  className="btn btn-sm btn-danger"
+                  onClick={() => reject(l.id)}
+                >
+                  Reject
+                </button>
+              </>
+            )}
+
+            {canEditCancel && (
+              <>
+                <button
+                  className="btn btn-sm btn-ghost"
+                  onClick={() => openEditModal(l)}
+                >
+                  Edit
+                </button>
+
+                <button
+                  className="btn btn-sm btn-danger"
+                  onClick={() => cancelLeave(l.id)}
+                >
+                  Cancel
+                </button>
+              </>
+            )}
+
+            {expired && l.status === 'pending' && (
+              <span className="text-muted" style={{ fontSize: 11 }}>
+                No actions available
+              </span>
+            )}
+          </div>
+        );
+      },
+    },
+  ]
 
   return (
     <div>
@@ -219,80 +412,12 @@ export default function LeavesPage() {
 
       <div className="card">
         <div className="table-wrap">
-          <table>
-            <thead>
-              <tr><th>Employee</th><th>Type</th><th>Dates</th><th>Reason</th><th>Status</th><th>Actions</th></tr>
-            </thead>
-            <tbody>
-              {leaves.length === 0 && (
-                <tr><td colSpan={6} style={{ textAlign: 'center', padding: 32, color: 'var(--color-text-muted)' }}>No leave requests found</td></tr>
-              )}
-              {leaves.map(l => {
-                const isOwn = l.employee_id === user?.id;
-                const ds = displayStatus(l);
-                const meta = STATUS_META[ds];
-                const expired = ds === 'expired';
-
-                // Actions only allowed while leave dates are still in the future
-                const canApproveReject = l.status === 'pending' && !expired &&
-                  canApprove(l.employee_id);
-                const canEditCancel = l.status === 'pending' && !expired && isOwn;
-
-                return (
-                  <tr key={l.id} style={{ opacity: expired ? 0.6 : 1 }}>
-                    <td>
-                      <div className="cell-title">{l.employee_name}</div>
-                      <div className="cell-subtitle">{l.designation}</div>
-                    </td>
-                    <td>
-                      <span className="badge" style={{ background: `${LEAVE_COLORS[l.leave_type]}22`, color: LEAVE_COLORS[l.leave_type], fontWeight: 600, textTransform: 'capitalize' }}>
-                        {l.leave_type}
-                      </span>
-                    </td>
-                    <td>
-                      <div className="text-sm">{new Date(l.start_date).toLocaleDateString()}</div>
-                      <div className="text-muted" style={{ fontSize: 12 }}>to {new Date(l.end_date).toLocaleDateString()}</div>
-                    </td>
-                    <td style={{ maxWidth: 200 }}><div className="truncate text-sm">{l.reason || '—'}</div></td>
-                    <td>
-                      <span style={{
-                        display: 'inline-flex', alignItems: 'center', gap: 5,
-                        padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600,
-                        background: meta.bg, color: meta.color,
-                      }}>
-                        <span style={{ width: 6, height: 6, borderRadius: '50%', background: meta.dot, flexShrink: 0 }} />
-                        {meta.label}
-                      </span>
-                      {(ds === 'approved' || ds === 'rejected') && l.reviewer_name && (
-                        <div className="text-muted" style={{ fontSize: 11, marginTop: 2 }}>
-                          by {l.reviewer_name}
-                        </div>
-                      )}
-                    </td>
-                    <td>
-                      <div className="flex gap-2" style={{ flexWrap: 'wrap' }}>
-                        {canApproveReject && (
-                          <>
-                            <button className="btn btn-sm btn-accent" onClick={() => approve(l.id)}>Approve</button>
-                            <button className="btn btn-sm btn-danger" onClick={() => reject(l.id)}>Reject</button>
-                          </>
-                        )}
-                        {canEditCancel && (
-                          <>
-                            <button className="btn btn-sm btn-ghost" onClick={() => openEditModal(l)}>Edit</button>
-                            <button className="btn btn-sm btn-danger" onClick={() => cancelLeave(l.id)}>Cancel</button>
-                          </>
-                        )}
-                        {expired && l.status === 'pending' && (
-                          <span className="text-muted" style={{ fontSize: 11 }}>No actions available</span>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <Table<Leave>
+            columns={leaveColumns}
+            data={leaves}
+            rowKey="id"
+            emptyMessage="No leave requests found."
+          />
         </div>
 
         {/* Mobile replacement for the table above — same data, card-per-row (see .row-cards in table.css) */}
@@ -330,6 +455,9 @@ export default function LeavesPage() {
                   <span className="badge" style={{ background: `${LEAVE_COLORS[l.leave_type]}22`, color: LEAVE_COLORS[l.leave_type], fontWeight: 600, textTransform: 'capitalize' }}>
                     {l.leave_type}
                   </span>
+                  {l.pay_type === 'unpaid' && (
+                    <span className="badge badge-error" style={{ marginLeft: 6 }} title="Exceeded the leave balance: these days are deducted from salary">Unpaid</span>
+                  )}
                 </div>
 
                 {l.reason && (
@@ -383,11 +511,11 @@ export default function LeavesPage() {
             <form onSubmit={submitLeave}>
               <div className="form-group">
                 <label className="form-label">Leave Type</label>
-                <select className="form-select" value={form.leave_type} onChange={e => setForm({ ...form, leave_type: e.target.value })}>
-                  <option value="sick">Sick</option>
-                  <option value="bereavement">Bereavement</option>
-                  <option value="maternity">Maternity</option>
-                  <option value="paternity">Paternity</option>
+                <select className="form-select" value={form.leave_type} onChange={e => setForm({ ...form, leave_type: e.target.value })} required>
+                  <option value="" disabled>{leaveTypes ? 'Choose a leave type' : 'Loading…'}</option>
+                  {typeOptions(form.leave_type).map((t) => (
+                    <option key={t.key} value={t.key}>{t.name}</option>
+                  ))}
                 </select>
               </div>
               <div className="form-group">
@@ -395,16 +523,13 @@ export default function LeavesPage() {
                 <PillTabs
                   value={span}
                   onChange={(v) => {
-                    setSpan(v as 'single' | 'range');
-                    if (v === 'single') setForm((f) => ({ ...f, end_date: f.start_date }));
+                    setSpan(v as Span);
+                    if (v !== 'range') setForm((f) => ({ ...f, end_date: f.start_date }));
                   }}
-                  options={[
-                    { value: 'single', label: 'Single Day' },
-                    { value: 'range', label: 'Date Range' },
-                  ]}
+                  options={SPAN_OPTIONS}
                 />
               </div>
-              {span === 'single' ? (
+              {span !== 'range' ? (
                 <div className="form-group">
                   <label className="form-label">Date</label>
                   <input
@@ -469,11 +594,11 @@ export default function LeavesPage() {
             <form onSubmit={submitEdit}>
               <div className="form-group">
                 <label className="form-label">Leave Type</label>
-                <select className="form-select" value={editForm.leave_type} onChange={e => setEditForm({ ...editForm, leave_type: e.target.value })}>
-                  <option value="sick">Sick</option>
-                  <option value="bereavement">Bereavement</option>
-                  <option value="maternity">Maternity</option>
-                  <option value="paternity">Paternity</option>
+                <select className="form-select" value={editForm.leave_type} onChange={e => setEditForm({ ...editForm, leave_type: e.target.value })} required>
+                  <option value="" disabled>{leaveTypes ? 'Choose a leave type' : 'Loading…'}</option>
+                  {typeOptions(editForm.leave_type).map((t) => (
+                    <option key={t.key} value={t.key}>{t.name}</option>
+                  ))}
                 </select>
               </div>
               <div className="form-group">
@@ -481,16 +606,13 @@ export default function LeavesPage() {
                 <PillTabs
                   value={editSpan}
                   onChange={(v) => {
-                    setEditSpan(v as 'single' | 'range');
-                    if (v === 'single') setEditForm((f) => ({ ...f, end_date: f.start_date }));
+                    setEditSpan(v as Span);
+                    if (v !== 'range') setEditForm((f) => ({ ...f, end_date: f.start_date }));
                   }}
-                  options={[
-                    { value: 'single', label: 'Single Day' },
-                    { value: 'range', label: 'Date Range' },
-                  ]}
+                  options={SPAN_OPTIONS}
                 />
               </div>
-              {editSpan === 'single' ? (
+              {editSpan !== 'range' ? (
                 <div className="form-group">
                   <label className="form-label">Date</label>
                   <input

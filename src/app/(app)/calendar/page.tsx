@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useEffect, useCallback, useId } from "react"
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, useId } from "react"
 import { createPortal } from "react-dom"
 import Image from "next/image"
 import {
@@ -32,7 +32,8 @@ import { useEmployeeDirectory } from "@/features/calendar/useEmployeeDirectory";
 import { applyDevSeed, devSeedEvents, devSeedHolidays, devSeedMeetings } from "@/features/calendar/devSeed";
 import DayEventsDrawer from "@/features/calendar/components/DayEventsDrawer";
 import HolidayListDrawer from "@/features/calendar/components/HolidayListDrawer";
-import { buildDayItems, DAY_ITEM_CHIP_BACKGROUND, formatTimeRange, type DayItem } from "@/features/calendar/dayItems";
+import { buildDayItems, DAY_ITEM_CHIP_BACKGROUND, DAY_ITEM_DOT_BACKGROUND, formatTimeRange, type DayItem } from "@/features/calendar/dayItems";
+import { useIsBelowMd } from "@/features/calendar/useIsBelowMd";
 import ItemDetailsPopover from "@/features/calendar/components/ItemDetailsPopover";
 import { localDateKey, userTimeZone } from "@/features/calendar/localTime";
 import { browserZoneName, displayZoneName, instantInZone, zonedToInstant } from "@/features/calendar/timeZones";
@@ -42,6 +43,8 @@ import {
     type MeetingEvent,
     type MeetingInput
 } from "@/features/calendar/meetingsApi";
+import { MeetingRoom } from "@/app/calendar/components/MeetingRoom";
+import { VoiceRoom } from "@/app/(app)/inbox/_components/VoiceRoom";
 import {
     calendarEventsApi,
     type CalendarEvent,
@@ -67,6 +70,39 @@ function AttendeePicker({ selected, onSelectedChange, showLabel = false }: Atten
     const [employeeSearch, setEmployeeSearch] = useState("");
     const [showEmployees, setShowEmployees] = useState(false);
     const attendeeRef = useRef<HTMLDivElement>(null);
+    const searchBoxRef = useRef<HTMLDivElement>(null);
+    // Where the results list fits: below the search box if there's room inside the
+    // modal (it scrolls and would cut the list off), otherwise above; shortened to
+    // the larger side when neither has full room.
+    const [resultsPlacement, setResultsPlacement] = useState<{ up: boolean; maxHeight?: number }>({ up: false });
+
+    useLayoutEffect(() => {
+        if (!showEmployees) return;
+        const place = () => {
+            const box = searchBoxRef.current;
+            if (!box) return;
+            const boxRect = box.getBoundingClientRect();
+            const bounds = box.closest(".calendar-modal")?.getBoundingClientRect()
+                ?? { top: 0, bottom: window.innerHeight };
+            const gap = 8; // 4px offset + breathing room from the edge
+            const below = bounds.bottom - boxRect.bottom - gap;
+            const above = boxRect.top - bounds.top - gap;
+            const wanted = parseFloat(getComputedStyle(box).getPropertyValue("--calendar-attendee-results-max-height")) || 240;
+            if (below >= wanted) setResultsPlacement({ up: false });
+            else if (above >= wanted) setResultsPlacement({ up: true });
+            else setResultsPlacement(above > below
+                ? { up: true, maxHeight: Math.max(above, 0) }
+                : { up: false, maxHeight: Math.max(below, 0) });
+        };
+        place();
+        // The modal scrolls; re-check so the list keeps fitting
+        window.addEventListener("resize", place);
+        window.addEventListener("scroll", place, true);
+        return () => {
+            window.removeEventListener("resize", place);
+            window.removeEventListener("scroll", place, true);
+        };
+    }, [showEmployees]);
 
     useEffect(() => {
         const fetchEmployees = async () => {
@@ -152,7 +188,7 @@ function AttendeePicker({ selected, onSelectedChange, showLabel = false }: Atten
             {showLabel && <label htmlFor="attendee-search" className="form-label">Attendees</label>}
             <div className="relative" ref={attendeeRef}>
                 {/* Figma "Searchbar" */}
-                <div className="flex items-center gap-(--space-8) p-(--space-12) rounded-(--radius-md) border border-(--soft-white-darker-hover) bg-(--soft-white-light) focus-within:border-(--blue-dark-normal)">
+                <div ref={searchBoxRef} className="flex items-center gap-(--space-8) p-(--space-12) rounded-(--radius-md) border border-(--soft-white-darker-hover) bg-(--soft-white-light) focus-within:border-(--blue-dark-normal)">
                     <MaskIcon src="/icons/search.svg" size={20} color="var(--neutral-normal)" />
                     <input
                         id="attendee-search"
@@ -170,7 +206,10 @@ function AttendeePicker({ selected, onSelectedChange, showLabel = false }: Atten
                 </div>
 
                 {showEmployees && (
-                    <div className="absolute z-20 mt-(--space-4) max-h-(--calendar-attendee-results-max-height) w-full overflow-y-auto rounded-(--radius-md) border border-(--neutral-light-hover) bg-(--soft-white-light) shadow-(--shadow-sm)">
+                    <div
+                        style={resultsPlacement.maxHeight !== undefined ? { maxHeight: resultsPlacement.maxHeight } : undefined}
+                        className={`absolute z-20 ${resultsPlacement.up ? "bottom-full mb-(--space-4)" : "mt-(--space-4)"} max-h-(--calendar-attendee-results-max-height) w-full overflow-y-auto rounded-(--radius-md) border border-(--neutral-light-hover) bg-(--soft-white-light) shadow-(--shadow-sm)`}
+                    >
                         {employeeLoading ? (
                             <p className="p-(--space-12) text-(length:--body-sm-size) leading-(--body-sm-leading) text-(--neutral-light-dark-active)">Loading employees...</p>
                         ) : employeeError ? (
@@ -234,8 +273,9 @@ function AttendeePicker({ selected, onSelectedChange, showLabel = false }: Atten
                                             </span>
                                         </div>
                                         <div className="flex shrink-0 items-center gap-(--space-8)">
+                                            {/* Hidden on phones so the name and email keep their room */}
                                             {employee.designation && (
-                                                <span className="text-(length:--body-md-size) leading-(--body-md-leading) font-medium text-(--gray-dark)">
+                                                <span className="hidden sm:inline text-(length:--body-md-size) leading-(--body-md-leading) font-medium text-(--gray-dark)">
                                                     {employee.designation}
                                                 </span>
                                             )}
@@ -320,6 +360,25 @@ function TimeZoneField({ timeZone, onChange, date, startTime, endTime }: TimeZon
     );
 }
 
+// Date / Start / End open pre-filled, but Figma ("Createevent" 2826:16083) shows
+// them in the Default text-field style (grey border and text) until the user
+// picks a value. Editing an existing item starts with them all edited.
+type DateTimeField = 'date' | 'startTime' | 'endTime';
+
+function useEditedDateTime(isEditing: boolean) {
+    const [edited, setEdited] = useState<Record<DateTimeField, boolean>>({
+        date: isEditing, startTime: isEditing, endTime: isEditing,
+    });
+    const markEdited = (field: string) => {
+        if (field === 'date' || field === 'startTime' || field === 'endTime') {
+            setEdited(prev => (prev[field] ? prev : { ...prev, [field]: true }));
+        }
+    };
+    const pristineClass = (field: DateTimeField) =>
+        edited[field] ? undefined : 'calendar-modal__input--pristine';
+    return { markEdited, pristineClass };
+}
+
 // ── Schedule Meeting Modal ─────────────────────────────────────────────────
 interface ScheduleModalProps {
     defaultDate: string;
@@ -346,21 +405,21 @@ function ScheduleModal({
         startTime: initial ? instantInZone(initial.start_datetime, initialZone).time : '10:00',
         endTime: initial ? instantInZone(initial.end_datetime, initialZone).time : '10:30',
     });
+    const [recurrenceType, setRecurrenceType] = useState<'daily' | 'weekly' | 'monthly' | ''>( initial?.recurrence_type ?? '');
+    const [recurrenceEndDate, setRecurrenceEndDate] = useState(initial?.recurrence_end_date ? initial.recurrence_end_date.slice(0, 10) : '');
     // The zone the times above are typed in. Changing it keeps the typed times
     // and reads them in the new zone (10:00 stays 10:00, now New York's 10:00).
     const [timeZone, setTimeZone] = useState(initialZone);
-    // Google creates the Meet link when the meeting is scheduled, so it's read-only here
-    const meetLink = initial?.meet_link ?? '';
-
     const [error, setError] = useState('');
     const [saving, setSaving] = useState(false);
-    const { copied, copyError, copy } = useCopyLink();
     const [selectedEmployees, setSelectedEmployees] = useState<Employee[]>([]);
     usePrefillAttendees(initial?.attendees, setSelectedEmployees);
+    const { markEdited, pristineClass } = useEditedDateTime(!!initial);
 
     const set = (k: keyof typeof form) =>
         (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
             setForm(f => ({ ...f, [k]: e.target.value }));
+            markEdited(k);
         };
 
     const submit = async (e: React.FormEvent) => {
@@ -385,6 +444,8 @@ function ScheduleModal({
             end_datetime: zonedToInstant(form.date, form.endTime, timeZone),
             attendees: selectedEmployees.map(employee => employee.email),
             time_zone: timeZone,
+            recurrence_type: recurrenceType || null,
+            recurrence_end_date: (recurrenceType && recurrenceEndDate) ? recurrenceEndDate : null,
         };
 
         setSaving(true);
@@ -399,12 +460,12 @@ function ScheduleModal({
     return (
         <div className="modal-overlay" onClick={onClose}>
             <div
-                className="calendar-modal w-full md:w-(--calendar-meeting-modal-width) py-(--space-24) px-[calc(var(--space-24)+var(--space-4))] bg-(--soft-white-light) flex flex-col gap-(--space-20) rounded-(--radius-md) shadow-(--shadow-modal)"
+                className="calendar-modal w-full max-w-(--calendar-meeting-modal-width) max-h-[90vh] overflow-y-auto py-(--space-20) px-(--space-16) sm:py-(--space-24) sm:px-[calc(var(--space-24)+var(--space-4))] bg-(--soft-white-light) flex flex-col gap-(--space-20) rounded-(--radius-md) shadow-(--shadow-modal)"
                 onClick={e => e.stopPropagation()}
             >
                 <div className="flex items-center justify-between py-(--space-8)">
                     <h2 className="flex items-center gap-(--space-8)">
-                        <MaskIcon src="/icons/google-meet.svg" size={24} color="var(--neutral-normal)" />
+                        <MaskIcon src="/icons/calendar.svg" size={24} color="var(--neutral-normal)" />
                         <span className="text-(length:--text-lg) leading-(--title-lg-leading) font-semibold text-(--neutral-normal)">
                             {initial ? "Edit Meeting" : "Schedule Meeting"}
                         </span>
@@ -447,8 +508,9 @@ function ScheduleModal({
                             />
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-(--space-24)">
-                            <div className="flex flex-col gap-(--space-8)">
+                        {/* Phones: Date on its own row, Start | End below it */}
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-(--space-12) sm:gap-(--space-24)">
+                            <div className="col-span-2 sm:col-span-1 min-w-0 flex flex-col gap-(--space-8)">
                                 <label className="form-label">
                                     Date <span>*</span>
                                 </label>
@@ -456,10 +518,11 @@ function ScheduleModal({
                                     type="date"
                                     value={form.date}
                                     onChange={set('date')}
+                                    className={pristineClass('date')}
                                 />
                             </div>
 
-                            <div className="flex flex-col gap-(--space-8)">
+                            <div className="min-w-0 flex flex-col gap-(--space-8)">
                                 <label className="form-label">
                                     Start <span>*</span>
                                 </label>
@@ -467,10 +530,11 @@ function ScheduleModal({
                                     type="time"
                                     value={form.startTime}
                                     onChange={set('startTime')}
+                                    className={pristineClass('startTime')}
                                 />
                             </div>
 
-                            <div className="flex flex-col gap-(--space-8)">
+                            <div className="min-w-0 flex flex-col gap-(--space-8)">
                                 <label className="form-label">
                                     End <span>*</span>
                                 </label>
@@ -478,6 +542,7 @@ function ScheduleModal({
                                     type="time"
                                     value={form.endTime}
                                     onChange={set('endTime')}
+                                    className={pristineClass('endTime')}
                                 />
                             </div>
                         </div>
@@ -489,36 +554,36 @@ function ScheduleModal({
                             endTime={form.endTime}
                         />
 
-                        {/* Figma "url". Google Meet creates the link when the meeting is
-                            scheduled, so it's read-only, with Copy once there is one. */}
+                        {/* Recurrence */}
                         <div className="flex flex-col gap-(--space-8)">
-                            <label className="form-label">Video conference URL</label>
-                            <div className="flex items-center gap-(--space-12)">
-                                <InputField
-                                    value={meetLink}
-                                    readOnly
-                                    placeholder="Created when you schedule"
-                                    className="min-w-0 flex-1"
-                                />
-                                {meetLink && (
-                                    <Button
-                                        type="button"
-                                        size="medium"
-                                        className="calendar-button-medium"
-                                        onClick={() => copy(meetLink)}
-                                    >
-                                        {copied ? "Copied" : "Copy"}
-                                    </Button>
-                                )}
+                            <label className="form-label">Repeat</label>
+                            <div className="flex flex-wrap gap-(--space-12)">
+                                {(['', 'daily', 'weekly', 'monthly'] as const).map(opt => (
+                                    <label key={opt} className="flex items-center gap-(--space-4) cursor-pointer text-(length:--label-sm-size) leading-(--label-sm-leading) font-medium text-(--neutral-normal)">
+                                        <input
+                                            type="radio"
+                                            name="recurrence"
+                                            value={opt}
+                                            checked={recurrenceType === opt}
+                                            onChange={() => setRecurrenceType(opt)}
+                                            className="accent-(--blue-dark-normal)"
+                                        />
+                                        {opt === '' ? 'Does not repeat' : opt.charAt(0).toUpperCase() + opt.slice(1)}
+                                    </label>
+                                ))}
                             </div>
-                            <p className="text-(length:--body-sm-size) leading-(--body-sm-leading) text-(--info-normal)">
-                                {meetLink
-                                    ? "The Google Meet link stays the same when you edit the meeting."
-                                    : "A Google Meet link is created automatically when you schedule."}
-                            </p>
-                            {copyError && <p className="text-(length:--body-sm-size) leading-(--body-sm-leading) text-(--error-normal)" role="alert">{copyError}</p>}
+                            {recurrenceType && (
+                                <div className="flex flex-col gap-(--space-4) mt-(--space-4)">
+                                    <label className="form-label">Repeat until</label>
+                                    <InputField
+                                        type="date"
+                                        value={recurrenceEndDate}
+                                        onChange={e => setRecurrenceEndDate(e.target.value)}
+                                        min={form.date}
+                                    />
+                                </div>
+                            )}
                         </div>
-
 
                         {/* No "Attendees" label here, per the Schedule Meeting Figma */}
                         <AttendeePicker
@@ -580,7 +645,7 @@ function SuccessPopup({ title, message, onClose }: SuccessPopupProps) {
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="success-popup-title"
-                className="w-full max-w-(--calendar-success-popup-width) p-(--space-32) flex flex-col items-center gap-(--space-16) bg-(--soft-white-light) rounded-(--radius-md) shadow-(--shadow-popup)"
+                className="calendar-popup w-full max-w-(--calendar-success-popup-width) p-(--space-20) sm:p-(--space-32) flex flex-col items-center gap-(--space-16) bg-(--soft-white-light) rounded-(--radius-md) shadow-(--shadow-popup)"
                 onClick={(e) => e.stopPropagation()}
             >
                 <div className="w-full max-w-(--calendar-popup-content-width) flex flex-col items-center gap-(--space-8) text-center">
@@ -638,10 +703,10 @@ function ConfirmPopup({
                 role="alertdialog"
                 aria-modal="true"
                 aria-labelledby="confirm-popup-title"
-                className="p-[calc(var(--space-24)+var(--space-4))] flex flex-col items-center gap-(--space-16) bg-(--soft-white-light) rounded-(--radius-md) shadow-(--shadow-xs)"
+                className="calendar-popup w-full max-w-[calc(var(--calendar-popup-content-width)+var(--space-56))] p-(--space-20) sm:p-[calc(var(--space-24)+var(--space-4))] flex flex-col items-center gap-(--space-16) bg-(--soft-white-light) rounded-(--radius-md) shadow-(--shadow-xs)"
                 onClick={(e) => e.stopPropagation()}
             >
-                <div className="w-(--calendar-popup-content-width) max-w-full flex flex-col items-center gap-(--space-8) text-center">
+                <div className="w-full flex flex-col items-center gap-(--space-8) text-center">
                     <span className="size-(--calendar-confirm-icon-size) flex items-center justify-center rounded-(--radius-full) bg-(--error-light)">
                         <MaskIcon src="/icons/trash.svg" size={24} color="var(--error-normal)" />
                     </span>
@@ -650,7 +715,7 @@ function ConfirmPopup({
                     </h2>
                 </div>
 
-                <div className="flex items-center gap-(--space-12)">
+                <div className="w-full flex items-center justify-center gap-(--space-12)">
                     <Button size="small" className="calendar-button-confirm calendar-button-danger" onClick={onConfirm}>
                         {confirmLabel}
                     </Button>
@@ -719,6 +784,7 @@ function EventModal({
     const { copied, copyError, copy, reset: resetCopy } = useCopyLink();
     const [selectedEmployees, setSelectedEmployees] = useState<Employee[]>([]);
     usePrefillAttendees(initial?.attendees, setSelectedEmployees);
+    const { markEdited, pristineClass } = useEditedDateTime(!!initial);
 
     const set = (key: Exclude<keyof typeof form, "eventType">) =>
         (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -726,15 +792,8 @@ function EventModal({
                 ...prev,
                 [key]: e.target.value
             }));
+            markEdited(key);
         };
-
-    const generateMeetLink = () => {
-        const code = Math.random().toString(36).substring(2, 5)
-            + "-" + Math.random().toString(36).substring(2, 6)
-            + "-" + Math.random().toString(36).substring(2, 5);
-        setForm(prev => ({ ...prev, meetLink: `https://meet.google.com/${code}` }));
-        resetCopy();
-    };
 
     const submit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -783,7 +842,7 @@ function EventModal({
     return (
         <div className="modal-overlay" onClick={onClose}>
             <div
-                className="calendar-modal w-full max-w-(--calendar-event-modal-width) max-h-[90vh] overflow-y-auto p-(--space-20) bg-(--soft-white-light) flex flex-col gap-(--space-20) rounded-(--radius-md) shadow-(--shadow-modal)"
+                className="calendar-modal w-full max-w-(--calendar-event-modal-width) max-h-[90vh] overflow-y-auto p-(--space-16) sm:p-(--space-20) bg-(--soft-white-light) flex flex-col gap-(--space-20) rounded-(--radius-md) shadow-(--shadow-modal)"
                 onClick={e => e.stopPropagation()}
             >
                 <div className="flex justify-between items-center">
@@ -831,7 +890,6 @@ function EventModal({
                                     aria-pressed={form.eventType === type}
                                     onClick={() => {
                                         setForm(prev => ({ ...prev, eventType: type }));
-                                        if (type === "online" && !form.meetLink) generateMeetLink();
                                         resetCopy();
                                     }}
                                     className={`p-(--space-4) text-(length:--body-md-size) leading-(--body-md-leading) font-medium text-(--neutral-normal) cursor-pointer transition-colors ${form.eventType === type
@@ -851,10 +909,13 @@ function EventModal({
                                 type="date"
                                 value={form.date}
                                 onChange={set("date")}
+                                className={pristineClass("date")}
                             />
                         </div>
 
-                        <div className="grid grid-cols-2 gap-3">
+                        {/* Figma: Start / End 162px each at the edges (46px apart in the 370px column).
+                            Phones: two equal columns. No ".gap-3": that unlayered utility can't be overridden. */}
+                        <div className="grid grid-cols-2 sm:grid-cols-[repeat(2,var(--calendar-time-field-width))] sm:justify-between gap-(--space-12)">
                             <div className="flex min-w-0 flex-col gap-2">
                                 <label className="form-label">Start <span>*</span></label>
 
@@ -862,6 +923,7 @@ function EventModal({
                                     type="time"
                                     value={form.startTime}
                                     onChange={set("startTime")}
+                                    className={pristineClass("startTime")}
                                 />
                             </div>
 
@@ -872,6 +934,7 @@ function EventModal({
                                     type="time"
                                     value={form.endTime}
                                     onChange={set("endTime")}
+                                    className={pristineClass("endTime")}
                                 />
                             </div>
                             <div className="col-span-2">
@@ -911,7 +974,7 @@ function EventModal({
                                     <InputField
                                         value={form.meetLink}
                                         onChange={set("meetLink")}
-                                        placeholder="https://meet.google.com/..."
+                                        placeholder="https://..."
                                         className="min-w-0 flex-1"
                                         onInput={resetCopy}
                                     />
@@ -925,11 +988,7 @@ onClick={() => copy(form.meetLink)}
                                     </Button>
                                 </div>
                                 <p className="text-(length:--body-sm-size) leading-(--body-sm-leading) text-(--info-normal)">
-                                    Add a link, or{" "}
-                                    <button type="button" className="underline" onClick={generateMeetLink}>
-                                        generate one
-                                    </button>
-                                    , to share with attendees.
+                                    Paste a video call URL (Zoom, Teams, etc.) to share with attendees.
                                 </p>
                                 {copyError && <p className="text-(length:--body-sm-size) leading-(--body-sm-leading) text-(--error-normal)" role="alert">{copyError}</p>}
                             </div>
@@ -946,7 +1005,8 @@ onClick={() => copy(form.meetLink)}
                         )}
                     </div>
 
-                    <div className="flex justify-end gap-(--space-8)">
+                    {/* Figma "Createevent" footer: 9px between Cancel and Create Event */}
+                    <div className="flex justify-end gap-[9px]">
                         <Button
                             type="button"
                             variant="text"
@@ -1078,6 +1138,11 @@ const CalendarPage = () => {
     // Opened from the details popover's trash icon.
     const [itemToDelete, setItemToDelete] = useState<{ kind: "meeting" | "event"; id: number } | null>(null);
 
+    // LiveKit meeting room — set when user clicks "Join meeting"
+    const [activeRoom, setActiveRoom] = useState<{ token: string; url: string; meeting: MeetingEvent; inLobby: boolean } | null>(null);
+    // LiveKit room for online calendar events — set when user clicks "Join event"
+    const [activeEventRoom, setActiveEventRoom] = useState<{ token: string; url: string; title: string } | null>(null);
+
     // Meetings: the creator or an admin may edit or cancel (the API enforces the same)
     const canManageMeeting = (meeting: MeetingEvent) =>
         isAdmin(user) || (!!user && meeting.created_by === user.id);
@@ -1157,6 +1222,14 @@ const CalendarPage = () => {
         if (!canManageEvents) return;
         setEventModalDate(dateStr);
         setShowEventModal(true);
+    };
+
+    // Phones show dots instead of chips, so tapping a busy day opens its drawer;
+    // an empty day still creates an event (admins only).
+    const isBelowMd = useIsBelowMd();
+    const handleDayCellClick = (dateStr: string, itemCount: number) => {
+        if (isBelowMd && itemCount > 0) setOpenDayKey(dateStr);
+        else handleCreateEventClick(dateStr);
     };
 
     // Close month dropdown when clicking outside
@@ -1284,7 +1357,8 @@ const CalendarPage = () => {
                 <div className="w-full rounded-xl space-y-7">
                     {/* Calendar action */}
                     <div className="calendar-toolbar w-full flex justify-end">
-                        <div className="flex items-center gap-(--space-16)">
+                        {/* Phones: month picker left, button right; wraps on the narrowest screens */}
+                        <div className="w-full sm:w-auto flex flex-wrap items-center justify-between gap-(--space-12) sm:gap-(--space-16)">
                             {/* Date picker Dropdown */}
                             <div className="relative" ref={dropdownRef}>
                                 <button
@@ -1308,9 +1382,10 @@ const CalendarPage = () => {
 
                                 {/* Dropdown calander */}
                                 {isMonthPickerOpen && (
-                                    <div className="absolute left-1/2 -translate-x-1/2 mt-(--space-12) bg-(--soft-white-light) rounded-(--radius-md) shadow-(--shadow-sm) p-(--space-16) z-50">
-                                        {/* Figma "Selection_Month": panel centred under the trigger */}
-                                        <div className="flex flex-col gap-(--space-12) w-(--calendar-month-picker-width)">
+                                    <div className="absolute left-0 sm:left-1/2 sm:-translate-x-1/2 mt-(--space-12) bg-(--soft-white-light) rounded-(--radius-md) shadow-(--shadow-sm) p-(--space-16) z-50">
+                                        {/* Figma "Selection_Month": panel centred under the trigger.
+                                            Phones: left-aligned so it can't spill off the screen's left edge. */}
+                                        <div className="flex flex-col gap-(--space-12) w-(--calendar-month-picker-width) max-w-[calc(100vw-var(--space-64))]">
 
                                             {/* Months Switcher */}
                                             <div className="flex items-center justify-between">
@@ -1413,22 +1488,25 @@ const CalendarPage = () => {
                             {WEEKDAYS.map((day) => (
                                 <div
                                     key={day}
-                                    className="text-center text-(length:--body-lg-size) font-medium leading-(--body-lg-leading) text-(--neutral-normal)"
+                                    className="text-center text-(length:--body-sm-size) leading-(--body-sm-leading) md:text-(length:--body-lg-size) md:leading-(--body-lg-leading) font-medium text-(--neutral-normal)"
                                 >
-                                    {day}
+                                    {/* Full names don't fit narrow columns: "Wed" below lg */}
+                                    <span className="lg:hidden" aria-hidden="true">{day.slice(0, 3)}</span>
+                                    <span className="max-lg:sr-only">{day}</span>
                                 </div>
                             ))}
                         </div>
 
 
                         {/* Main Calendar Days */}
-                        <div className="grid grid-cols-7 gap-(--space-4)">
+                        {/* Cells: compact on phones (number + dots), Figma 150px from md up */}
+                        <div className="grid grid-cols-7 gap-[2px] sm:gap-(--space-4)">
 
                             {/* Previous month dates */}
                             {previousMonthDays.map((day, index) => (
                                 <div
                                     key={`prev-${index}`}
-                                    className="h-(--calendar-cell-height) bg-(--neutral-light)/50 rounded-(--radius-xs) p-(--space-8)"
+                                    className="h-(--calendar-cell-height-sm) md:h-(--calendar-cell-height) bg-(--neutral-light)/50 rounded-(--radius-xs) p-(--space-4) md:p-(--space-8)"
                                 >
                                     <div className="flex justify-end">
                                         <span className="text-(length:--body-sm-size) leading-(--body-sm-leading) text-(--neutral-light-active)">
@@ -1451,16 +1529,17 @@ const CalendarPage = () => {
                                         key={dateKey}
                                         // Clicking anywhere in the cell creates an event, like its "+" (admins only).
                                         // Chips and "+N more" stop the click so they keep their own action.
-                                        onClick={() => handleCreateEventClick(dateKey)}
-                                        className={`h-(--calendar-cell-height) p-(--space-8) flex flex-col gap-(--space-8) bg-(--soft-white-light-active) ${canManageEvents ? "cursor-pointer" : ""} ${dayItems.length > 0 ? "rounded-(--radius-md)" : "rounded-(--radius-xs)"}`}
+                                        // On phones a day with items opens the day drawer instead.
+                                        onClick={() => handleDayCellClick(dateKey, dayItems.length)}
+                                        className={`h-(--calendar-cell-height-sm) md:h-(--calendar-cell-height) min-w-0 p-(--space-4) md:p-(--space-8) flex flex-col gap-(--space-4) md:gap-(--space-8) bg-(--soft-white-light-active) ${canManageEvents ? "cursor-pointer" : dayItems.length > 0 ? "max-md:cursor-pointer" : ""} ${dayItems.length > 0 ? "rounded-(--radius-md)" : "rounded-(--radius-xs)"}`}
                                     >
-                                        {/* Day Number and Add Button */}
+                                        {/* Day Number and Add Button ("+" hidden on phones: tap the cell instead) */}
                                         <div className="flex items-center justify-between">
                                             {canManageEvents ? (
                                                 <button
                                                     type="button"
                                                     onClick={(e) => { e.stopPropagation(); handleCreateEventClick(dateKey); }}
-                                                    className="size-(--space-16) flex items-center justify-center rounded-(--radius-xs) hover:bg-(--soft-white-normal) transition-colors cursor-pointer"
+                                                    className="size-(--space-16) hidden md:inline-flex items-center justify-center rounded-(--radius-xs) hover:bg-(--soft-white-normal) transition-colors cursor-pointer"
                                                     aria-label={`Create event on ${dateKey}`}
                                                 >
                                                     <MaskIcon
@@ -1473,19 +1552,31 @@ const CalendarPage = () => {
                                                 <span aria-hidden="true" />
                                             )}
 
-                                            <span className="text-(length:--body-sm-size) leading-(--body-sm-leading) text-(--neutral-normal)">
+                                            <span className="ml-auto text-(length:--body-sm-size) leading-(--body-sm-leading) text-(--neutral-normal)">
                                                 {format(day, "dd")}
                                             </span>
                                         </div>
 
                                         {/* Meetings and Calendar Events — Figma "events" chip.
-                                            Fills the rest of the cell so "+N more" can sit at the bottom. */}
-                                        <div className="flex flex-1 min-h-0 flex-col gap-(--space-2) overflow-hidden">
+                                            "+N more" follows 4px under the last chip. */}
+                                        {/* Phones: one dot per item (max 3), centred under the number */}
+                                        {dayItems.length > 0 && (
+                                            <div className="md:hidden mt-auto text-center leading-none" aria-label={`${dayItems.length} item${dayItems.length === 1 ? "" : "s"}`}>
+                                                <span className="inline-flex gap-[3px]">
+                                                    {dayItems.slice(0, 3).map(dayItem => (
+                                                        <span key={dayItem.key} className={`size-(--calendar-dot-size) rounded-(--radius-full) ${DAY_ITEM_DOT_BACKGROUND[dayItem.kind]}`} />
+                                                    ))}
+                                                </span>
+                                            </div>
+                                        )}
+
+                                        {/* No base "flex"/"flex-col": the unlayered .flex and .flex-col (display: flex) would beat "hidden" */}
+                                        <div className="hidden md:flex md:flex-col flex-1 min-h-0 gap-(--space-2) overflow-hidden">
                                             {visibleDayItems.map(dayItem => (
                                                 <button
                                                     type="button"
                                                     key={dayItem.key}
-                                                    className={`w-full text-left flex flex-col justify-center px-(--space-8) py-(--space-4) rounded-(--radius-md) cursor-pointer ${DAY_ITEM_CHIP_BACKGROUND[dayItem.kind]}`}
+                                                    className={`w-full max-lg:min-w-0 text-left flex flex-col justify-center px-(--space-4) lg:px-(--space-8) py-(--space-4) rounded-(--radius-md) cursor-pointer ${DAY_ITEM_CHIP_BACKGROUND[dayItem.kind]}`}
                                                     onClick={(e) => {
                                                         e.stopPropagation();
                                                         setSelectedItem({ dayItem, anchor: e.currentTarget });
@@ -1493,14 +1584,17 @@ const CalendarPage = () => {
                                                 >
                                                     {/* Holidays are all-day: Figma shows only the name */}
                                                     {dayItem.kind !== "holiday" && (
-                                                        <span className="flex items-center gap-(--space-4) text-(length:--label-sm-size) leading-(--label-sm-leading) font-medium text-(--gray-dark-active)">
-                                                            <MaskIcon
-                                                                src="/icons/clock.svg"
-                                                                size={12}
-                                                                color="var(--gray-dark-active)"
-                                                            />
+                                                        <span className="flex max-lg:min-w-0 items-center gap-(--space-4) text-(length:--label-sm-size) leading-(--label-sm-leading) font-medium text-(--gray-dark-active)">
+                                                            {/* Clock icon hidden on tablets, where the column is too narrow for it */}
+                                                            <span className="hidden lg:inline-flex shrink-0">
+                                                                <MaskIcon
+                                                                    src="/icons/clock.svg"
+                                                                    size={12}
+                                                                    color="var(--gray-dark-active)"
+                                                                />
+                                                            </span>
                                                             {/* Figma format: "12:00-16:00 PM" */}
-                                                            <span>{formatTimeRange(dayItem.start, dayItem.end)}</span>
+                                                            <span className="max-lg:truncate">{formatTimeRange(dayItem.start, dayItem.end)}</span>
                                                         </span>
                                                     )}
                                                     <span className="block truncate text-(length:--body-sm-size) leading-(--body-sm-leading) font-medium text-(--neutral-normal)">
@@ -1508,7 +1602,7 @@ const CalendarPage = () => {
                                                     </span>
                                                 </button>
                                             ))}
-                                            {/* Figma "more": pinned to the bottom of the cell, light background on hover;
+                                            {/* Figma "more": 4px under the last chip (y=118), light background on hover;
                                                 opens the day drawer with everything on that day. */}
                                             {hiddenDayItemCount > 0 && (
                                                 <button
@@ -1518,7 +1612,7 @@ const CalendarPage = () => {
                                                         setOpenDayKey(dateKey);
                                                     }}
                                                     aria-label={`Show all ${dayItems.length} items on ${format(day, "MMMM d")}`}
-                                                    className="mt-auto w-full text-left px-(--space-8) py-(--space-2) rounded-(--radius-md) text-(length:--body-sm-size) leading-(--body-sm-leading) font-medium text-(--neutral-normal) hover:bg-(--soft-white-normal) transition-colors cursor-pointer"
+                                                    className="mt-(--space-2) w-full text-left px-(--space-8) py-(--space-2) rounded-(--radius-md) text-(length:--body-sm-size) leading-(--body-sm-leading) font-medium text-(--neutral-normal) hover:bg-(--soft-white-normal) transition-colors cursor-pointer"
                                                 >
                                                     +{hiddenDayItemCount} more
                                                 </button>
@@ -1539,14 +1633,14 @@ const CalendarPage = () => {
                                     <div
                                         key={`next-${dateKey}`}
                                         onClick={() => handleCreateEventClick(dateKey)}
-                                        className={`h-(--calendar-cell-height) p-(--space-8) bg-(--soft-white-light-active) rounded-(--radius-xs) ${canManageEvents ? "cursor-pointer" : ""}`}
+                                        className={`h-(--calendar-cell-height-sm) md:h-(--calendar-cell-height) min-w-0 p-(--space-4) md:p-(--space-8) bg-(--soft-white-light-active) rounded-(--radius-xs) ${canManageEvents ? "cursor-pointer" : ""}`}
                                     >
                                         <div className="flex items-center justify-between">
                                             {canManageEvents ? (
                                                 <button
                                                     type="button"
                                                     onClick={(e) => { e.stopPropagation(); handleCreateEventClick(dateKey); }}
-                                                    className="size-(--space-16) flex items-center justify-center rounded-(--radius-xs) hover:bg-(--soft-white-normal) transition-colors cursor-pointer"
+                                                    className="size-(--space-16) hidden md:inline-flex items-center justify-center rounded-(--radius-xs) hover:bg-(--soft-white-normal) transition-colors cursor-pointer"
                                                     aria-label={`Create event on ${dateKey}`}
                                                 >
                                                     <MaskIcon src="/icons/plus.svg" size={14} color="var(--neutral-normal)" />
@@ -1554,7 +1648,7 @@ const CalendarPage = () => {
                                             ) : (
                                                 <span aria-hidden="true" />
                                             )}
-                                            <span className="text-(length:--body-sm-size) leading-(--body-sm-leading) text-(--neutral-normal)">
+                                            <span className="ml-auto text-(length:--body-sm-size) leading-(--body-sm-leading) text-(--neutral-normal)">
                                                 {format(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, day), "dd")}
                                             </span>
                                         </div>
@@ -1570,7 +1664,7 @@ const CalendarPage = () => {
 
 
                 {/* Summary cards — Figma node 2719:16406 */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-(--space-20) items-start">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-(--space-20)">
                     <div className="flex flex-col gap-(--space-20)">
                         <CompanyHolidaysCard holidays={holidays} onViewAll={() => setShowHolidayList(true)} />
                         <MonthOverviewCard month={currentDate} meetings={meetings} events={calendarEvents} holidays={holidays} />
@@ -1611,6 +1705,14 @@ const CalendarPage = () => {
                     dateKey={openDayKey}
                     items={buildDayItems(openDayKey, meetings, calendarEvents, holidays)}
                     onClose={closeDayDrawer}
+                    onCreateEvent={canManageEvents ? () => {
+                        handleCreateEventClick(openDayKey);
+                        closeDayDrawer();
+                    } : undefined}
+                    onItemClick={(dayItem, anchor) => {
+                        closeDayDrawer();
+                        setSelectedItem({ dayItem, anchor });
+                    }}
                 />
             )}
 
@@ -1640,7 +1742,58 @@ const CalendarPage = () => {
                         setItemToDelete({ kind: dayItem.kind, id: dayItem.item.id });
                         setSelectedItem(null);
                     }}
+                    onJoin={(token, url, meeting, inLobby) => {
+                        setSelectedItem(null);
+                        setActiveRoom({ token, url, meeting, inLobby });
+                    }}
+                    onJoinEvent={(token, url) => {
+                        if (selectedItem?.dayItem.kind === "event") {
+                            setActiveEventRoom({ token, url, title: selectedItem.dayItem.title });
+                            setSelectedItem(null);
+                        }
+                    }}
                 />
+            )}
+
+            {activeRoom && (
+                <MeetingRoom
+                    meeting={activeRoom.meeting}
+                    token={activeRoom.token}
+                    serverUrl={activeRoom.url}
+                    isOrganizer={isAdmin(user) || (!!user && activeRoom.meeting.created_by === user.id)}
+                    inLobby={activeRoom.inLobby}
+                    onLeave={() => setActiveRoom(null)}
+                    onMeetingEnded={() => {
+                        setActiveRoom(null);
+                        reloadItems();
+                    }}
+                />
+            )}
+
+            {activeEventRoom && createPortal(
+                <div className="fixed inset-0 z-[9999] flex flex-col bg-[#111214]">
+                    <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-5 py-3">
+                        <span className="text-sm font-semibold text-[#f2f3f5]">📅 {activeEventRoom.title}</span>
+                        <button
+                            type="button"
+                            onClick={() => setActiveEventRoom(null)}
+                            className="rounded px-3 py-1.5 text-xs font-medium text-[#da373c] hover:bg-[#da373c]/10"
+                        >
+                            Leave
+                        </button>
+                    </div>
+                    <VoiceRoom
+                        token={activeEventRoom.token}
+                        serverUrl={activeEventRoom.url}
+                        channelName={activeEventRoom.title}
+                        micMuted={false}
+                        deafened={false}
+                        onLeave={() => setActiveEventRoom(null)}
+                        onMicMutedChange={() => {}}
+                        onDeafenedChange={() => {}}
+                    />
+                </div>,
+                document.body
             )}
 
             {itemToDelete && (

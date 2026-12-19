@@ -80,8 +80,7 @@ export default function IssueDetailPanel({
     setSelectedLabels(prev => prev.includes(id) ? prev.filter(l => l !== id) : [...prev, id]);
   }
 
-  async function loadActivity() {
-    if (activityLoaded) return;
+  async function fetchActivity() {
     try {
       const rows = await api.get<IssueActivityEntry[]>(`/projects/${projectId}/issues/${issue.id}/activity`);
       setActivity(rows);
@@ -94,7 +93,7 @@ export default function IssueDetailPanel({
   }
 
   // Load once, right when the panel opens for this issue.
-  useEffect(() => { loadActivity(); }, []);
+  useEffect(() => { if (!activityLoaded) fetchActivity(); }, []);
 
   async function handleSave() {
     setSaving(true);
@@ -108,7 +107,7 @@ export default function IssueDetailPanel({
         description: description || null,
         label_ids: selectedLabels,
       });
-      setActivityLoaded(false);
+      await fetchActivity();
       onUpdated();
     } catch (err) {
       setSaveError((err as Error).message);
@@ -123,8 +122,7 @@ export default function IssueDetailPanel({
     try {
       await api.post(`/projects/${projectId}/issues/${issue.id}/comments`, { body: comment.trim() });
       setComment('');
-      setActivityLoaded(false);
-      await loadActivity();
+      await fetchActivity();
     } catch (err) {
       showToast('error', (err as Error).message);
     } finally {

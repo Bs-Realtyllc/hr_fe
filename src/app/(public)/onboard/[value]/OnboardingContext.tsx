@@ -181,12 +181,24 @@ type OnboardingContextValue = {
     layout: ResolvedLayout;
     /** True when the layout failed to load and the full default form is shown. */
     layoutFallback: boolean;
+    /** Admin-uploaded contract template for this role (null when none is set). */
+    contractTemplate: ContractTemplateInfo | null;
     data: OnboardingData;
     updateSection: <K extends keyof OnboardingData>(
         section: K,
         value: OnboardingData[K],
     ) => void;
     reset: () => void;
+};
+
+export type ContractTemplateInfo = { filename: string; originalName: string };
+
+const readContractTemplate = (raw: unknown): ContractTemplateInfo | null => {
+    const t = (raw as { contractTemplate?: unknown } | null)?.contractTemplate as
+        | Partial<ContractTemplateInfo>
+        | null
+        | undefined;
+    return t?.filename ? { filename: t.filename, originalName: t.originalName || t.filename } : null;
 };
 
 const OnboardingContext = createContext<OnboardingContextValue | null>(null);
@@ -201,6 +213,7 @@ export function OnboardingProvider({
     const [data, setData] = useState<OnboardingData>(INITIAL_DATA);
     const [layout, setLayout] = useState<ResolvedLayout | null>(null);
     const [layoutFallback, setLayoutFallback] = useState(false);
+    const [contractTemplate, setContractTemplate] = useState<ContractTemplateInfo | null>(null);
 
     // Public endpoint: the candidate isn't logged in, so no auth header.
     useEffect(() => {
@@ -212,11 +225,13 @@ export function OnboardingProvider({
                 if (cancelled) return;
                 setLayout(resolved.layout);
                 setLayoutFallback(false);
+                setContractTemplate(readContractTemplate(raw));
             } catch (err) {
                 console.error("Could not load form layout", err);
                 if (cancelled) return;
                 setLayout(DEFAULT_LAYOUT);
                 setLayoutFallback(true);
+                setContractTemplate(null);
             }
         })();
         return () => {
@@ -237,11 +252,12 @@ export function OnboardingProvider({
             role,
             layout: layout ?? DEFAULT_LAYOUT,
             layoutFallback,
+            contractTemplate,
             data,
             updateSection,
             reset,
         }),
-        [role, layout, layoutFallback, data, updateSection, reset],
+        [role, layout, layoutFallback, contractTemplate, data, updateSection, reset],
     );
 
     if (!layout) {

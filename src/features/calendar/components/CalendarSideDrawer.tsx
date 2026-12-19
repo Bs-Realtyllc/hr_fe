@@ -37,11 +37,11 @@ export default function CalendarSideDrawer({ icon, iconBackground, iconColor, ti
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="calendar-drawer-title"
-                className="calendar-day-drawer flex flex-col gap-(--space-20) px-(--space-20) py-(--space-24) bg-(--soft-white-light) overflow-y-auto"
+                className="calendar-day-drawer flex flex-col gap-(--space-20) px-(--space-16) py-(--space-20) sm:px-(--space-20) sm:py-(--space-24) bg-(--soft-white-light) overflow-y-auto"
                 onClick={(e) => e.stopPropagation()}
             >
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-(--space-4)">
+                <div className="flex items-center justify-between gap-(--space-8)">
+                    <div className="flex min-w-0 items-center gap-(--space-4)">
                         <span className={`size-(--calendar-day-drawer-control-size) p-(--space-4) flex items-center justify-center rounded-(--radius-md) ${iconBackground}`}>
                             <MaskIcon src={icon} size={20} color={iconColor} />
                         </span>

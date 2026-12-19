@@ -1,6 +1,7 @@
 'use client'
 
 import { useAuth } from "@/contexts/AuthContext";
+import { canAccessRoute } from "@/lib/permissions";
 import { BSRealtyAvatar, BSRealtyNotification } from "@bsrealtyllc/design-system";
 import MaskIcon from "@/components/ui/MaskIcon";
 import { useRouter, usePathname } from "next/navigation";
@@ -119,6 +120,7 @@ export default function PageHeader({
                                                 />
                                             </div>
                                             <div className="flex flex-col gap-2">
+                                                {canAccessRoute(user, '/settings') && (
                                                 <div className={`flex items-center py-2 px-3 gap-1 rounded-lg text-[14px] font-medium text-(--neutral-normal) cursor-pointer ${pathname === '/settings'
                                                     ? 'bg-(--blue-sky-light)'
                                                     : 'hover:bg-(--blue-sky-light)'
@@ -142,6 +144,7 @@ export default function PageHeader({
                                                     />
                                                     <span>Setting</span>
                                                 </div>
+                                                )}
                                                 <div className="flex items-center py-2 px-3 gap-1 rounded-lg cursor-pointer hover:bg-(--error-light)" onClick={() => router.push('/logout')} title="Sign out">
                                                     <button className="flex items-center gap-1 text-[14px] font-medium text-(--error-normal) " >
                                                         <span

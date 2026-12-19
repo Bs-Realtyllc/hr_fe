@@ -4,6 +4,7 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { api } from '@/lib/api';
 import PillTabs from '@/components/ui/PillTabs';
 import { showToast } from '@/lib/toast';
+import { Table, TableColumn } from '@/components/ui/Table';
 
 interface PayrollRow {
   id: number;
@@ -67,36 +68,36 @@ export default function PayrollPage() {
   const [tab, setTab] = useState<'salaries' | 'taxes' | 'adjustments'>('salaries');
 
   /* ── Salaries state ──────────────────────────────────────────────────── */
-  const [rows, setRows]         = useState<PayrollRow[]>([]);
-  const [loading, setLoading]   = useState(true);
-  const [editId, setEditId]     = useState<number | null>(null);
+  const [rows, setRows] = useState<PayrollRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [editId, setEditId] = useState<number | null>(null);
   const [editSalary, setEditSalary] = useState('');
   const [editFreq, setEditFreq] = useState('monthly');
-  const [resetId, setResetId]   = useState<number | null>(null);
-  const [resetPw, setResetPw]   = useState('');
+  const [resetId, setResetId] = useState<number | null>(null);
+  const [resetPw, setResetPw] = useState('');
   const [resetMsg, setResetMsg] = useState('');
 
   /* ── Taxes state ─────────────────────────────────────────────────────── */
   const now = new Date();
   const [taxMonth, setTaxMonth] = useState(now.getMonth() + 1);
-  const [taxYear, setTaxYear]   = useState(now.getFullYear());
-  const [taxRows, setTaxRows]         = useState<TaxRow[]>([]);
-  const [taxLoading, setTaxLoading]   = useState(false);
-  const [taxEdit, setTaxEdit]         = useState<TaxRow | null>(null);
+  const [taxYear, setTaxYear] = useState(now.getFullYear());
+  const [taxRows, setTaxRows] = useState<TaxRow[]>([]);
+  const [taxLoading, setTaxLoading] = useState(false);
+  const [taxEdit, setTaxEdit] = useState<TaxRow | null>(null);
   const [taxForm, setTaxForm] = useState({ amount: '', tax_amount: '', tax_perc: '' });
   const [taxSaving, setTaxSaving] = useState(false);
 
   /* ── Overtime & Adjustments state ────────────────────────────────────── */
-  const [summaryRows, setSummaryRows]   = useState<SummaryRow[]>([]);
+  const [summaryRows, setSummaryRows] = useState<SummaryRow[]>([]);
   const [summaryLoading, setSummaryLoading] = useState(false);
-  const [summaryLoaded, setSummaryLoaded]   = useState(false);
+  const [summaryLoaded, setSummaryLoaded] = useState(false);
   const [bonusRunning, setBonusRunning] = useState(false);
-  const [bonusMsg, setBonusMsg]         = useState('');
+  const [bonusMsg, setBonusMsg] = useState('');
 
   useEffect(() => {
     api.get<PayrollRow[]>('/payroll')
       .then(setRows)
-      .catch(() => {showToast('error', "Failed to load payroll information")})
+      .catch(() => { showToast('error', "Failed to load payroll information") })
       .finally(() => setLoading(false));
   }, []);
 
@@ -104,7 +105,7 @@ export default function PayrollPage() {
     setTaxLoading(true);
     api.get<TaxRow[]>(`/payroll/taxes?month=${taxMonth}&year=${taxYear}`)
       .then(setTaxRows)
-      .catch(() => {showToast('error', "Failed to load tax information")})
+      .catch(() => { showToast('error', "Failed to load tax information") })
       .finally(() => setTaxLoading(false));
   };
 
@@ -116,7 +117,7 @@ export default function PayrollPage() {
     setSummaryLoading(true);
     api.get<SummaryRow[]>('/payroll/summary')
       .then(setSummaryRows)
-      .catch(() => {showToast('error', "Failed to load summary information")})
+      .catch(() => { showToast('error', "Failed to load summary information") })
       .finally(() => { setSummaryLoading(false); setSummaryLoaded(true); });
   };
 
@@ -154,15 +155,15 @@ export default function PayrollPage() {
   }, 0);
 
   async function saveSalary(id: number) {
-    try{
+    try {
       await api.put(`/payroll/${id}/salary`, { salary: parseFloat(editSalary) || null, pay_frequency: editFreq });
       setRows(prev => prev.map(r => r.id === id
         ? { ...r, salary: parseFloat(editSalary) || null, pay_frequency: editFreq as PayrollRow['pay_frequency'] }
         : r));
       setEditId(null);
-      showToast('success',"successfully updated salary")
-    }catch(err){
-      showToast('error','Failed to update salary')
+      showToast('success', "successfully updated salary")
+    } catch (err) {
+      showToast('error', 'Failed to update salary')
     }
   }
 
@@ -199,10 +200,10 @@ export default function PayrollPage() {
       setTaxEdit(null);
       loadTaxes();
       showToast('success', "Tax profile updated successfully")
-    }catch(err:any){
+    } catch (err: any) {
       //does not show error from backend -- "This employee has no panNo on file — set one before recording a tax profile"
       showToast('error', "Failed to update tax profile")
-    }finally {
+    } finally {
       setTaxSaving(false);
     }
   }
@@ -216,6 +217,299 @@ export default function PayrollPage() {
   const avgEffectiveRate = taxTotals.annualSalary > 0
     ? Number(((taxTotals.annualTax / taxTotals.annualSalary) * 100).toFixed(1))
     : 0;
+
+
+  const salaryColumns: TableColumn<PayrollRow>[] = [
+    {
+      key: 'name',
+      title: 'Employee',
+      render: (r) => (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="avatar avatar-sm">{initials(r.name)}</div>
+          <div>
+            <div style={{ fontWeight: 600, fontSize: 14 }}>{r.name}</div>
+            <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
+              {r.designation}
+            </div>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'department',
+      title: 'Department',
+      render: (r) => (
+        <span style={{ color: 'var(--color-text-muted)', fontSize: 13 }}>
+          {r.department || '—'}
+        </span>
+      ),
+    },
+    {
+      key: 'role',
+      title: 'Role',
+      render: (r) => (
+        <span className={`badge ${r.role === 'admin'
+          ? 'badge-error'
+          : r.role === 'lead'
+            ? 'badge-accent'
+            : 'badge-neutral'
+          }`}>
+          {r.role}
+        </span>
+      ),
+    },
+    {
+      key: 'pay_frequency',
+      title: 'Pay Frequency',
+      render: (r) =>
+        editId === r.id ? (
+          <select
+            className="form-input"
+            style={{ padding: '4px 8px', fontSize: 13 }}
+            value={editFreq}
+            onChange={(e) => setEditFreq(e.target.value)}
+          >
+            <option value="monthly">Monthly</option>
+            <option value="biweekly">Biweekly</option>
+            <option value="weekly">Weekly</option>
+          </select>
+        ) : (
+          <span style={{ fontSize: 13, textTransform: 'capitalize' }}>
+            {r.pay_frequency ?? 'monthly'}
+          </span>
+        ),
+    },
+    {
+      key: 'salary',
+      title: 'Monthly Salary',
+      render: (r) =>
+        editId === r.id ? (
+          <input
+            className="form-input"
+            style={{ padding: '4px 8px', fontSize: 13, width: 120 }}
+            type="number"
+            value={editSalary}
+            onChange={(e) => setEditSalary(e.target.value)}
+            placeholder="0.00"
+          />
+        ) : r.salary ? (
+          <span style={{ fontWeight: 600 }}>
+            Rs. {r.salary.toLocaleString()}
+          </span>
+        ) : (
+          <span style={{ color: 'var(--color-text-muted)', fontSize: 13 }}>
+            Not set
+          </span>
+        ),
+    },
+    ...(isAdmin
+      ? [
+        {
+          key: 'id',
+          title: 'Actions',
+          render: (r: PayrollRow) => (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              {editId === r.id ? (
+                <>
+                  <button
+                    className="btn btn-primary btn-xs"
+                    onClick={() => saveSalary(r.id)}
+                  >
+                    Save
+                  </button>
+                  <button
+                    className="btn btn-secondary btn-xs"
+                    onClick={() => setEditId(null)}
+                  >
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <button
+                  className="btn btn-secondary btn-xs"
+                  onClick={() => {
+                    setEditId(r.id);
+                    setEditSalary(r.salary?.toString() ?? '');
+                    setEditFreq(r.pay_frequency ?? 'monthly');
+                  }}
+                >
+                  Edit Salary
+                </button>
+              )}
+              <button
+                className="btn btn-secondary btn-xs"
+                onClick={() => {
+                  setResetId(r.id);
+                  setResetMsg('');
+                  setResetPw('');
+                }}
+              >
+                Reset PW
+              </button>
+            </div>
+          ),
+        },
+      ]
+      : []),
+  ];
+
+  const taxColumns: TableColumn<TaxRow>[] = [
+    {
+      key: 'name',
+      title: 'Employee',
+      render: (r) => (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="avatar avatar-sm">{initials(r.name)}</div>
+          <div>
+            <div style={{ fontWeight: 600, fontSize: 14 }}>{r.name}</div>
+            <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
+              {r.designation}
+            </div>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'panNo',
+      title: 'PAN No',
+      render: (r) => (
+        <span style={{ fontSize: 13 }}>
+          {r.panNo || (
+            <span style={{ color: 'var(--color-text-muted)' }}>Not set</span>
+          )}
+        </span>
+      ),
+    },
+    {
+      key: 'annual_salary',
+      title: 'Annual Salary',
+      render: (r) => (
+        <span style={{ fontSize: 13 }}>
+          Rs. {r.annual_salary.toLocaleString()}
+        </span>
+      ),
+    },
+    {
+      key: 'amount',
+      title: 'Monthly Amount',
+      render: (r) => (
+        <span style={{ fontSize: 13 }}>
+          Rs. {Math.round(r.amount).toLocaleString()}
+        </span>
+      ),
+    },
+    {
+      key: 'tax_amount',
+      title: 'Monthly Tax',
+      render: (r) => (
+        <span style={{ fontWeight: 700 }}>
+          Rs. {Math.round(r.tax_amount).toLocaleString()}
+        </span>
+      ),
+    },
+    {
+      key: 'tax_perc',
+      title: 'Tax %',
+      render: (r) => (
+        <span className={`badge ${r.tax_perc >= 15
+          ? 'badge-warning'
+          : r.tax_perc > 0
+            ? 'badge-info'
+            : 'badge-neutral'
+          }`}>
+          {r.tax_perc}%
+        </span>
+      ),
+    },
+    ...(isAdmin
+      ? [
+        {
+          key: 'id',
+          title: 'Actions',
+          render: (r: TaxRow) => (
+            <button
+              className="btn btn-secondary btn-xs"
+              onClick={() => openTaxEdit(r)}
+            >
+              Edit
+            </button>
+          ),
+        },
+      ]
+      : []),
+  ];
+
+  const summaryColumns: TableColumn<SummaryRow>[] = [
+    {
+      key: 'name',
+      title: 'Employee',
+      render: (r) => (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="avatar avatar-sm">{initials(r.name)}</div>
+          <div>
+            <div style={{ fontWeight: 600, fontSize: 14 }}>{r.name}</div>
+            <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
+              {r.designation}
+            </div>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'base_monthly',
+      title: 'Base Monthly',
+      render: (r) => (
+        <span style={{ fontSize: 13 }}>
+          Rs. {r.base_monthly.toLocaleString()}
+        </span>
+      ),
+    },
+    {
+      key: 'overtime_pay',
+      title: 'Overtime Pay',
+      render: (r) =>
+        r.overtime_pay > 0 ? (
+          <span className="badge badge-success">
+            + Rs. {r.overtime_pay.toLocaleString()}
+          </span>
+        ) : (
+          <span className="text-muted" style={{ fontSize: 13 }}>—</span>
+        ),
+    },
+    {
+      key: 'leave_deduction',
+      title: 'Leave Deduction',
+      render: (r) =>
+        r.leave_deduction < 0 ? (
+          <span className="badge badge-error">
+            - Rs. {Math.abs(r.leave_deduction).toLocaleString()}
+          </span>
+        ) : (
+          <span className="text-muted" style={{ fontSize: 13 }}>—</span>
+        ),
+    },
+    {
+      key: 'leave_bonus',
+      title: 'Year-End Bonus',
+      render: (r) =>
+        r.leave_bonus > 0 ? (
+          <span className="badge badge-accent">
+            + Rs. {r.leave_bonus.toLocaleString()}
+          </span>
+        ) : (
+          <span className="text-muted" style={{ fontSize: 13 }}>—</span>
+        ),
+    },
+    {
+      key: 'net_pay',
+      title: 'Net Pay',
+      render: (r) => (
+        <span style={{ fontWeight: 700 }}>
+          Rs. {r.net_pay.toLocaleString()}
+        </span>
+      ),
+    },
+  ];
 
   if (loading) return <div className="page-header"><div><h1>{isPrivileged ? 'Payroll' : 'My Payroll'}</h1><p>Loading…</p></div></div>;
 
@@ -234,8 +528,8 @@ export default function PayrollPage() {
           value={tab}
           onChange={v => setTab(v as typeof tab)}
           options={[
-            { value: 'salaries',    label: 'Salaries' },
-            { value: 'taxes',       label: 'Taxes' },
+            { value: 'salaries', label: 'Salaries' },
+            { value: 'taxes', label: 'Taxes' },
             { value: 'adjustments', label: 'Overtime & Adjustments' },
           ]}
         />
@@ -265,87 +559,17 @@ export default function PayrollPage() {
 
           <div className="card">
             <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Employee</th>
-                    <th>Department</th>
-                    <th>Role</th>
-                    <th>Pay Frequency</th>
-                    <th>Monthly Salary</th>
-                    {isAdmin && <th>Actions</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r,index) => (
-                    <tr key={index}>
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                          <div className="avatar avatar-sm">{initials(r.name)}</div>
-                          <div>
-                            <div style={{ fontWeight: 600, fontSize: 14 }}>{r.name}</div>
-                            <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>{r.designation}</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td style={{ color: 'var(--color-text-muted)', fontSize: 13 }}>{r.department || '—'}</td>
-                      <td>
-                        <span className={`badge ${r.role === 'admin' ? 'badge-error' : r.role === 'lead' ? 'badge-accent' : 'badge-neutral'}`}>
-                          {r.role}
-                        </span>
-                      </td>
-                      <td>
-                        {editId === r.id ? (
-                          <select className="form-input" style={{ padding: '4px 8px', fontSize: 13 }}
-                            value={editFreq} onChange={e => setEditFreq(e.target.value)}>
-                            <option value="monthly">Monthly</option>
-                            <option value="biweekly">Biweekly</option>
-                            <option value="weekly">Weekly</option>
-                          </select>
-                        ) : (
-                          <span style={{ fontSize: 13, textTransform: 'capitalize' }}>{r.pay_frequency ?? 'monthly'}</span>
-                        )}
-                      </td>
-                      <td>
-                        {editId === r.id ? (
-                          <input className="form-input" style={{ padding: '4px 8px', fontSize: 13, width: 120 }}
-                            type="number" value={editSalary} onChange={e => setEditSalary(e.target.value)} placeholder="0.00" />
-                        ) : r.salary ? (
-                          <span style={{ fontWeight: 600 }}>Rs. {r.salary.toLocaleString()}</span>
-                        ) : (
-                          <span style={{ color: 'var(--color-text-muted)', fontSize: 13 }}>Not set</span>
-                        )}
-                      </td>
-                      {isAdmin && (
-                        <td>
-                          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                            {editId === r.id ? (
-                              <>
-                                <button className="btn btn-primary btn-xs" onClick={() => saveSalary(r.id)}>Save</button>
-                                <button className="btn btn-secondary btn-xs" onClick={() => setEditId(null)}>Cancel</button>
-                              </>
-                            ) : (
-                              <button className="btn btn-secondary btn-xs"
-                                onClick={() => { setEditId(r.id); setEditSalary(r.salary?.toString() ?? ''); setEditFreq(r.pay_frequency ?? 'monthly'); }}>
-                                Edit Salary
-                              </button>
-                            )}
-                            <button className="btn btn-secondary btn-xs"
-                              onClick={() => { setResetId(r.id); setResetMsg(''); setResetPw(''); }}>
-                              Reset PW
-                            </button>
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <Table<PayrollRow>
+                columns={salaryColumns}
+                data={rows}
+                rowKey="id"
+                emptyMessage="No payroll records found."
+              />
             </div>
 
             {/* Mobile replacement for the table above — same data, card-per-row */}
             <div className="row-cards">
-              {rows.map((r,index) => (
+              {rows.map((r, index) => (
                 <div key={index} className="row-card">
                   <div className="row-card-top">
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -461,52 +685,14 @@ export default function PayrollPage() {
               {isPrivileged ? (
                 <div className="card">
                   <div className="table-wrap">
-                    <table className="table">
-                      <thead>
-                        <tr>
-                          <th>Employee</th>
-                          <th>PAN No</th>
-                          <th>Annual Salary</th>
-                          <th>Monthly Amount</th>
-                          <th>Monthly Tax</th>
-                          <th>Tax %</th>
-                          {isAdmin && <th>Actions</th>}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {taxRows.map((r, index) => (
-                          <tr key={index}>
-                            <td>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                <div className="avatar avatar-sm">{initials(r.name)}</div>
-                                <div>
-                                  <div style={{ fontWeight: 600, fontSize: 14 }}>{r.name}</div>
-                                  <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>{r.designation}</div>
-                                </div>
-                              </div>
-                            </td>
-                            <td style={{ fontSize: 13 }}>
-                              {r.panNo || <span style={{ color: 'var(--color-text-muted)' }}>Not set</span>}
-                            </td>
-                            <td style={{ fontSize: 13 }}>Rs. {r.annual_salary.toLocaleString()}</td>
-                            <td style={{ fontSize: 13 }}>Rs. {Math.round(r.amount).toLocaleString()}</td>
-                            <td style={{ fontWeight: 700 }}>Rs. {Math.round(r.tax_amount).toLocaleString()}</td>
-                            <td>
-                              <span className={`badge ${r.tax_perc >= 15 ? 'badge-warning' : r.tax_perc > 0 ? 'badge-info' : 'badge-neutral'}`}>
-                                {r.tax_perc}%
-                              </span>
-                            </td>
-                            {isAdmin && (
-                              <td>
-                                <button className="btn btn-secondary btn-xs" onClick={() => openTaxEdit(r)}>
-                                  Edit
-                                </button>
-                              </td>
-                            )}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                    <div className="table-wrap">
+                      <Table<TaxRow>
+                        columns={taxColumns}
+                        data={taxRows}
+                        rowKey="id"
+                        emptyMessage="No tax records found."
+                      />
+                    </div>
                   </div>
 
                   {/* Mobile replacement for the table above — same data, card-per-row */}
@@ -676,56 +862,12 @@ export default function PayrollPage() {
 
               <div className="card">
                 <div className="table-wrap">
-                  <table className="table">
-                    <thead>
-                      <tr>
-                        <th>Employee</th>
-                        <th>Base Monthly</th>
-                        <th>Overtime Pay</th>
-                        <th>Leave Deduction</th>
-                        <th>Year-End Bonus</th>
-                        <th>Net Pay</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {summaryRows.map((r, index) => (
-                        <tr key={index}>
-                          <td>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                              <div className="avatar avatar-sm">{initials(r.name)}</div>
-                              <div>
-                                <div style={{ fontWeight: 600, fontSize: 14 }}>{r.name}</div>
-                                <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>{r.designation}</div>
-                              </div>
-                            </div>
-                          </td>
-                          <td style={{ fontSize: 13 }}>Rs. {r.base_monthly.toLocaleString()}</td>
-                          <td>
-                            {r.overtime_pay > 0 ? (
-                              <span className="badge badge-success">+ Rs. {r.overtime_pay.toLocaleString()}</span>
-                            ) : (
-                              <span className="text-muted" style={{ fontSize: 13 }}>—</span>
-                            )}
-                          </td>
-                          <td>
-                            {r.leave_deduction < 0 ? (
-                              <span className="badge badge-error">- Rs. {Math.abs(r.leave_deduction).toLocaleString()}</span>
-                            ) : (
-                              <span className="text-muted" style={{ fontSize: 13 }}>—</span>
-                            )}
-                          </td>
-                          <td>
-                            {r.leave_bonus > 0 ? (
-                              <span className="badge badge-accent">+ Rs. {r.leave_bonus.toLocaleString()}</span>
-                            ) : (
-                              <span className="text-muted" style={{ fontSize: 13 }}>—</span>
-                            )}
-                          </td>
-                          <td style={{ fontWeight: 700 }}>Rs. {r.net_pay.toLocaleString()}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <Table<SummaryRow>
+                    columns={summaryColumns}
+                    data={summaryRows}
+                    rowKey="id"
+                    emptyMessage="No payroll data available."
+                  />
                 </div>
 
                 {/* Mobile replacement for the table above — same data, card-per-row */}

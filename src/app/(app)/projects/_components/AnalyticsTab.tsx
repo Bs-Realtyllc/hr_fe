@@ -36,7 +36,11 @@ const DIMENSION_OPTIONS: { key: DimensionKey; label: string }[] = [
 
 function formatDate(dateStr: string | null): string {
   if (!dateStr) return 'No date';
-  return new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  // Plain "YYYY-MM-DD" values (due_date) have no time component, so build
+  // the Date from local parts — new Date(dateStr) parses them as UTC
+  // midnight and renders a day early in any timezone behind UTC.
+  const [year, month, day] = dateStr.slice(0, 10).split('-').map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
 function getBuckets(issue: Issue, dimension: DimensionKey): string[] {
